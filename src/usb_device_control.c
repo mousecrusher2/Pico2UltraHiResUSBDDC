@@ -29,20 +29,20 @@ static const char *const descriptor_strings[] = {MFG_NAME, DEVICE_NAME, WEBSITE_
 // todo fix these
 // VENDOR_ID
 // PRODUCT_ID
-#define VENDOR_ID (0x2E8AU)
-#define PRODUCT_ID (0xFEDDU)
+#define VENDOR_ID (UINT16_C(0x2E8A))
+#define PRODUCT_ID (UINT16_C(0xFEDD))
 
-#define AUDIO_OUT_ENDPOINT (0x01U)
-#define AUDIO_IN_ENDPOINT 0x82U
+#define AUDIO_OUT_ENDPOINT (UINT8_C(0x01))
+#define AUDIO_IN_ENDPOINT UINT8_C(0x82)
 
-#define AUDIO_MAX_SAMPLE_NUM (96 + 1) // (96kHz/1kHz +2)
+#define AUDIO_MAX_SAMPLE_NUM (UINT16_C(96) + UINT16_C(1)) // (96kHz/1kHz +2)
 #define AUDIO_MAX_PACKET_SIZE \
-    (2 * 3 * AUDIO_MAX_SAMPLE_NUM) // 2ch * 3byte/ch * (freq[kHz / 1[kHz] + 1)
+    (UINT16_C(2) * UINT16_C(3) * AUDIO_MAX_SAMPLE_NUM) // 2ch * 3byte/ch * (freq[kHz / 1[kHz] + 1)
 
-#define FEATURE_MUTE_CONTROL (1U)
-#define FEATURE_VOLUME_CONTROL (2U)
+#define FEATURE_MUTE_CONTROL (UINT8_C(1))
+#define FEATURE_VOLUME_CONTROL (UINT8_C(2))
 
-#define ENDPOINT_FREQ_CONTROL (1U)
+#define ENDPOINT_FREQ_CONTROL (UINT8_C(1))
 
 static void as_audio_packet(struct usb_endpoint *ep);
 
@@ -94,22 +94,22 @@ static const struct audio_device_config audio_device_config =
             .bLength = sizeof(audio_device_config.descriptor),
             .bDescriptorType = DTYPE_Configuration,
             .wTotalLength = sizeof(audio_device_config),
-            .bNumInterfaces = 2,
-            .bConfigurationValue = 0x01,
-            .iConfiguration = 0x00,
-            .bmAttributes = 0x80,
-            .bMaxPower = 0x32, // 0x32(100mA) Apple A1619(Lightning - USB 3カメラアダプタ)対応
+            .bNumInterfaces = UINT8_C(2),
+            .bConfigurationValue = UINT8_C(0x01),
+            .iConfiguration = UINT8_C(0x00),
+            .bmAttributes = UINT8_C(0x80),
+            .bMaxPower = UINT8_C(0x32), // 0x32(100mA) Apple A1619(Lightning - USB 3カメラアダプタ)対応
         },
         .ac_interface = {
             .bLength = sizeof(audio_device_config.ac_interface),
             .bDescriptorType = DTYPE_Interface,
-            .bInterfaceNumber = 0x00,
-            .bAlternateSetting = 0x00,
-            .bNumEndpoints = 0x00,
+            .bInterfaceNumber = UINT8_C(0x00),
+            .bAlternateSetting = UINT8_C(0x00),
+            .bNumEndpoints = UINT8_C(0x00),
             .bInterfaceClass = AUDIO_CSCP_AudioClass,
             .bInterfaceSubClass = AUDIO_CSCP_ControlSubclass,
             .bInterfaceProtocol = AUDIO_CSCP_ControlProtocol,
-            .iInterface = 0x00,
+            .iInterface = UINT8_C(0x00),
         },
         .ac_audio = {
             .core = {
@@ -118,95 +118,95 @@ static const struct audio_device_config audio_device_config =
                 .bDescriptorSubtype = AUDIO_DSUBTYPE_CSInterface_Header,
                 // lufaのマクロがintのため
                 // NOLINTNEXTLINE(bugprone-signed-bitwise)
-                .bcdADC = VERSION_BCD(1, 0, 0),
+                .bcdADC = VERSION_BCD(UINT8_C(1), UINT8_C(0), UINT8_C(0)),
                 .wTotalLength = sizeof(audio_device_config.ac_audio),
-                .bInCollection = 1,
-                .bInterfaceNumbers = 1,
+                .bInCollection = UINT8_C(1),
+                .bInterfaceNumbers = UINT8_C(1),
             },
             .input_terminal = {
                 .bLength = sizeof(audio_device_config.ac_audio.input_terminal),
                 .bDescriptorType = AUDIO_DTYPE_CSInterface,
                 .bDescriptorSubtype = AUDIO_DSUBTYPE_CSInterface_InputTerminal,
-                .bTerminalID = 1,
+                .bTerminalID = UINT8_C(1),
                 .wTerminalType = AUDIO_TERMINAL_STREAMING,
-                .bAssocTerminal = 0,
-                .bNrChannels = 2,
+                .bAssocTerminal = UINT8_C(0),
+                .bNrChannels = UINT8_C(2),
                 // lufaのマクロがintのため
                 // NOLINTNEXTLINE(bugprone-signed-bitwise)
                 .wChannelConfig = AUDIO_CHANNEL_LEFT_FRONT | AUDIO_CHANNEL_RIGHT_FRONT,
-                .iChannelNames = 0,
-                .iTerminal = 0,
+                .iChannelNames = UINT8_C(0),
+                .iTerminal = UINT8_C(0),
             },
             .feature_unit = {
                 .bLength = sizeof(audio_device_config.ac_audio.feature_unit),
                 .bDescriptorType = AUDIO_DTYPE_CSInterface,
                 .bDescriptorSubtype = AUDIO_DSUBTYPE_CSInterface_Feature,
-                .bUnitID = 2,
-                .bSourceID = 1,
-                .bControlSize = 1,
+                .bUnitID = UINT8_C(2),
+                .bSourceID = UINT8_C(1),
+                .bControlSize = UINT8_C(1),
                 // lufaのマクロがintのため
                 // NOLINTNEXTLINE(bugprone-signed-bitwise)
-                .bmaControls = {AUDIO_FEATURE_MUTE | AUDIO_FEATURE_VOLUME, 0, 0},
-                .iFeature = 0,
+                .bmaControls = {AUDIO_FEATURE_MUTE | AUDIO_FEATURE_VOLUME, UINT8_C(0), UINT8_C(0)},
+                .iFeature = UINT8_C(0),
             },
             .output_terminal = {
                 .bLength = sizeof(audio_device_config.ac_audio.output_terminal),
                 .bDescriptorType = AUDIO_DTYPE_CSInterface,
                 .bDescriptorSubtype = AUDIO_DSUBTYPE_CSInterface_OutputTerminal,
-                .bTerminalID = 3,
+                .bTerminalID = UINT8_C(3),
                 .wTerminalType = AUDIO_TERMINAL_OUT_SPEAKER,
-                .bAssocTerminal = 0,
-                .bSourceID = 2,
-                .iTerminal = 0,
+                .bAssocTerminal = UINT8_C(0),
+                .bSourceID = UINT8_C(2),
+                .iTerminal = UINT8_C(0),
             },
         },
         .as_zero_interface = {
             .bLength = sizeof(audio_device_config.as_zero_interface),
             .bDescriptorType = DTYPE_Interface,
-            .bInterfaceNumber = 0x01,
-            .bAlternateSetting = 0x00,
-            .bNumEndpoints = 0x00,
+            .bInterfaceNumber = UINT8_C(0x01),
+            .bAlternateSetting = UINT8_C(0x00),
+            .bNumEndpoints = UINT8_C(0x00),
             .bInterfaceClass = AUDIO_CSCP_AudioClass,
             .bInterfaceSubClass = AUDIO_CSCP_AudioStreamingSubclass,
             .bInterfaceProtocol = AUDIO_CSCP_ControlProtocol,
-            .iInterface = 0x00,
+            .iInterface = UINT8_C(0x00),
         },
         .as_op_interface = {
             .bLength = sizeof(audio_device_config.as_op_interface),
             .bDescriptorType = DTYPE_Interface,
-            .bInterfaceNumber = 0x01,
-            .bAlternateSetting = 0x01,
-            .bNumEndpoints = 0x02,
+            .bInterfaceNumber = UINT8_C(0x01),
+            .bAlternateSetting = UINT8_C(0x01),
+            .bNumEndpoints = UINT8_C(0x02),
             .bInterfaceClass = AUDIO_CSCP_AudioClass,
             .bInterfaceSubClass = AUDIO_CSCP_AudioStreamingSubclass,
             .bInterfaceProtocol = AUDIO_CSCP_ControlProtocol,
-            .iInterface = 0x00,
+            .iInterface = UINT8_C(0x00),
         },
         .as_audio = {
             .streaming = {
                 .bLength = sizeof(audio_device_config.as_audio.streaming),
                 .bDescriptorType = AUDIO_DTYPE_CSInterface,
                 .bDescriptorSubtype = AUDIO_DSUBTYPE_CSInterface_General,
-                .bTerminalLink = 1,
-                .bDelay = 1,
-                .wFormatTag = 1, // PCM
+                .bTerminalLink = UINT8_C(1),
+                .bDelay = UINT8_C(1),
+                .wFormatTag = UINT16_C(1), // PCM
             },
             .format = {
                 .core = {
                     .bLength = sizeof(audio_device_config.as_audio.format),
                     .bDescriptorType = AUDIO_DTYPE_CSInterface,
                     .bDescriptorSubtype = AUDIO_DSUBTYPE_CSInterface_FormatType,
-                    .bFormatType = 1,
-                    .bNrChannels = 2,
-                    .bSubFrameSize = 2,
-                    .bBitResolution = 16,
+                    .bFormatType = UINT8_C(1),
+                    .bNrChannels = UINT8_C(2),
+                    .bSubFrameSize = UINT8_C(2),
+                    .bBitResolution = UINT8_C(16),
                     .bSampleFrequencyType = count_of(audio_device_config.as_audio.format.freqs),
                 },
                 .freqs = {
-                    AUDIO_SAMPLE_FREQ(44100),
-                    AUDIO_SAMPLE_FREQ(48000),
-                    AUDIO_SAMPLE_FREQ(88200),
-                    AUDIO_SAMPLE_FREQ(96000),
+                    AUDIO_SAMPLE_FREQ(UINT32_C(44100)),
+                    AUDIO_SAMPLE_FREQ(UINT32_C(48000)),
+                    AUDIO_SAMPLE_FREQ(UINT32_C(88200)),
+                    AUDIO_SAMPLE_FREQ(UINT32_C(96000)),
                 },
             },
         },
@@ -215,64 +215,64 @@ static const struct audio_device_config audio_device_config =
                 .bLength = sizeof(audio_device_config.ep1.core),
                 .bDescriptorType = DTYPE_Endpoint,
                 .bEndpointAddress = AUDIO_OUT_ENDPOINT,
-                .bmAttributes = 5,
+                .bmAttributes = UINT8_C(5),
                 .wMaxPacketSize = AUDIO_MAX_PACKET_SIZE,
-                .bInterval = 1,
-                .bRefresh = 0,
+                .bInterval = UINT8_C(1),
+                .bRefresh = UINT8_C(0),
                 .bSyncAddr = AUDIO_IN_ENDPOINT,
             },
             .audio = {
                 .bLength = sizeof(audio_device_config.ep1.audio),
                 .bDescriptorType = AUDIO_DTYPE_CSEndpoint,
                 .bDescriptorSubtype = AUDIO_DSUBTYPE_CSEndpoint_General,
-                .bmAttributes = 1,
-                .bLockDelayUnits = 0,
-                .wLockDelay = 0,
+                .bmAttributes = UINT8_C(1),
+                .bLockDelayUnits = UINT8_C(0),
+                .wLockDelay = UINT16_C(0),
             },
         },
         .ep2 = {
             .bLength = sizeof(audio_device_config.ep2),
-            .bDescriptorType = 0x05,
+            .bDescriptorType = UINT8_C(0x05),
             .bEndpointAddress = AUDIO_IN_ENDPOINT,
-            .bmAttributes = 0x01,
-            .wMaxPacketSize = 3,
-            .bInterval = 0x01,
-            .bRefresh = 0, // 1ms
-            .bSyncAddr = 0,
+            .bmAttributes = UINT8_C(0x01),
+            .wMaxPacketSize = UINT16_C(3),
+            .bInterval = UINT8_C(0x01),
+            .bRefresh = UINT8_C(0), // 1ms
+            .bSyncAddr = UINT8_C(0),
         },
 
         .as_op_interface_2 = {
             .bLength = sizeof(audio_device_config.as_op_interface_2),
             .bDescriptorType = DTYPE_Interface,
-            .bInterfaceNumber = 0x01,
-            .bAlternateSetting = 0x02,
-            .bNumEndpoints = 0x02,
+            .bInterfaceNumber = UINT8_C(0x01),
+            .bAlternateSetting = UINT8_C(0x02),
+            .bNumEndpoints = UINT8_C(0x02),
             .bInterfaceClass = AUDIO_CSCP_AudioClass,
             .bInterfaceSubClass = AUDIO_CSCP_AudioStreamingSubclass,
             .bInterfaceProtocol = AUDIO_CSCP_ControlProtocol,
-            .iInterface = 0x00,
+            .iInterface = UINT8_C(0x00),
         },
         .as_audio_2 = {
             .streaming = {
                 .bLength = sizeof(audio_device_config.as_audio_2.streaming),
                 .bDescriptorType = AUDIO_DTYPE_CSInterface,
                 .bDescriptorSubtype = AUDIO_DSUBTYPE_CSInterface_General,
-                .bTerminalLink = 1,
-                .bDelay = 1,
-                .wFormatTag = 1, // PCM
+                .bTerminalLink = UINT8_C(1),
+                .bDelay = UINT8_C(1),
+                .wFormatTag = UINT16_C(1), // PCM
             },
             .format = {
                 .core = {
                     .bLength = sizeof(audio_device_config.as_audio_2.format),
                     .bDescriptorType = AUDIO_DTYPE_CSInterface,
                     .bDescriptorSubtype = AUDIO_DSUBTYPE_CSInterface_FormatType,
-                    .bFormatType = 1,
-                    .bNrChannels = 2,
-                    .bSubFrameSize = 3, // 24bit = 3byte
-                    .bBitResolution = 24, // 24bit
+                    .bFormatType = UINT8_C(1),
+                    .bNrChannels = UINT8_C(2),
+                    .bSubFrameSize = UINT8_C(3), // 24bit = 3byte
+                    .bBitResolution = UINT8_C(24), // 24bit
                     .bSampleFrequencyType = count_of(audio_device_config.as_audio_2.format.freqs),
                 },
-                .freqs = {AUDIO_SAMPLE_FREQ(44100), AUDIO_SAMPLE_FREQ(48000), AUDIO_SAMPLE_FREQ(88200), AUDIO_SAMPLE_FREQ(96000)},
+                .freqs = {AUDIO_SAMPLE_FREQ(UINT32_C(44100)), AUDIO_SAMPLE_FREQ(UINT32_C(48000)), AUDIO_SAMPLE_FREQ(UINT32_C(88200)), AUDIO_SAMPLE_FREQ(UINT32_C(96000))},
             },
         },
         .ep1_2 = {
@@ -280,30 +280,30 @@ static const struct audio_device_config audio_device_config =
                 .bLength = sizeof(audio_device_config.ep1_2.core),
                 .bDescriptorType = DTYPE_Endpoint,
                 .bEndpointAddress = AUDIO_OUT_ENDPOINT,
-                .bmAttributes = 5,
+                .bmAttributes = UINT8_C(5),
                 .wMaxPacketSize = AUDIO_MAX_PACKET_SIZE,
-                .bInterval = 1,
-                .bRefresh = 0,
+                .bInterval = UINT8_C(1),
+                .bRefresh = UINT8_C(0),
                 .bSyncAddr = AUDIO_IN_ENDPOINT,
             },
             .audio = {
                 .bLength = sizeof(audio_device_config.ep1_2.audio),
                 .bDescriptorType = AUDIO_DTYPE_CSEndpoint,
                 .bDescriptorSubtype = AUDIO_DSUBTYPE_CSEndpoint_General,
-                .bmAttributes = 1,
-                .bLockDelayUnits = 0,
-                .wLockDelay = 0,
+                .bmAttributes = UINT8_C(1),
+                .bLockDelayUnits = UINT8_C(0),
+                .wLockDelay = UINT16_C(0),
             },
         },
         .ep2_2 = {
             .bLength = sizeof(audio_device_config.ep2_2),
-            .bDescriptorType = 0x05,
+            .bDescriptorType = UINT8_C(0x05),
             .bEndpointAddress = AUDIO_IN_ENDPOINT,
-            .bmAttributes = 0x01,
-            .wMaxPacketSize = 3,
-            .bInterval = 0x01,
-            .bRefresh = 0, // 1ms
-            .bSyncAddr = 0,
+            .bmAttributes = UINT8_C(0x01),
+            .wMaxPacketSize = UINT16_C(3),
+            .bInterval = UINT8_C(0x01),
+            .bRefresh = UINT8_C(0), // 1ms
+            .bSyncAddr = UINT8_C(0),
         },
 };
 
@@ -312,98 +312,100 @@ static struct usb_interface as_op_interface;
 static struct usb_endpoint ep_op_out, ep_op_sync;
 
 static const struct usb_device_descriptor boot_device_descriptor = {
-    .bLength = 18,
-    .bDescriptorType = 0x01,
-    .bcdUSB = 0x0110,
-    .bDeviceClass = 0x00,
-    .bDeviceSubClass = 0x00,
-    .bDeviceProtocol = 0x00,
-    .bMaxPacketSize0 = 0x40,
+    .bLength = UINT8_C(18),
+    .bDescriptorType = UINT8_C(0x01),
+    .bcdUSB = UINT16_C(0x0110),
+    .bDeviceClass = UINT8_C(0x00),
+    .bDeviceSubClass = UINT8_C(0x00),
+    .bDeviceProtocol = UINT8_C(0x00),
+    .bMaxPacketSize0 = UINT8_C(0x40),
     .idVendor = VENDOR_ID,
     .idProduct = PRODUCT_ID,
-    .bcdDevice = 0x0200,
-    .iManufacturer = 0x01,
-    .iProduct = 0x02,
-    .iSerialNumber = 0x03,
-    .bNumConfigurations = 0x01,
+    .bcdDevice = UINT16_C(0x0200),
+    .iManufacturer = UINT8_C(0x01),
+    .iProduct = UINT8_C(0x02),
+    .iSerialNumber = UINT8_C(0x03),
+    .bNumConfigurations = UINT8_C(0x01),
 };
 
 static const char *get_descriptor_string(uint index) {
     if (index <= count_of(descriptor_strings)) {
-        return descriptor_strings[index - 1];
+        return descriptor_strings[index - UINT32_C(1)];
     }
     return "";
 }
 
 // バッファ長制限 バッファオーバーラン防止処理
-static uint buffer_length_limiter(uint32_t freq, uint length) {
+static uint32_t buffer_length_limiter(uint32_t freq, uint32_t length) {
     int32_t limit_length =
         get_size_remain(&buffer_upsr_data_Lch_0) / get_ratio_upsampling_core0(freq);
 
-    limit_length = saturation_i32(limit_length, SIZE_EP_BUFFER, 0);
+    limit_length = saturation_i32(limit_length, SIZE_EP_BUFFER, INT32_C(0));
 
-    uint output = length;
-    if (length > (uint)limit_length) {
-        output = (uint)limit_length;
+    uint32_t output = length;
+    if (length > (uint32_t)limit_length) {
+        output = (uint32_t)limit_length;
     }
 
     return output;
 }
 
 // USB EPバッファ取得処理
-static uint __not_in_flash_func(usb_ep_data_acquire)(
-    uint bit_depth,
+static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
+    uint32_t bit_depth,
     const void *ep,
-    uint in_length,
+    uint32_t in_length,
     float *buf_left_ch,
     float *buf_right_ch
 ) {
-    uint sample_num;
+    uint32_t sample_num;
     // USBのバッファは64byte単位で割り当てられるので、16bit単位で読み出せる
     const int16_t *i16_ep = ep;
     const uint16_t *u16_ep = ep; // 24bitデータ処理のため int16_t -> uint16_t 型に変更
-    volatile int32_t data = 0;
-    uint length = 0;
-    uint count = 0;
+    volatile int32_t data = INT32_C(0);
+    uint32_t length = UINT32_C(0);
+    uint32_t count = UINT32_C(0);
 
     switch (bit_depth) {
-        case 32:
-            length = in_length / 4; // (4byte(32bit) /ch)
+        case UINT32_C(32):
+            length = in_length / UINT32_C(4); // (4byte(32bit) /ch)
             length = buffer_length_limiter(audio_state.freq, length);
             sample_num = length;
             while (sample_num--) {
-                data = (int32_t)((uint32_t)u16_ep[0] | ((uint32_t)u16_ep[1] << 16));
+                data = (int32_t)((uint32_t)u16_ep[0] | ((uint32_t)u16_ep[1] << UINT32_C(16)));
                 buf_left_ch[count] = (float)data;
-                data = (int32_t)((uint32_t)u16_ep[2] | ((uint32_t)u16_ep[3] << 16));
+                data = (int32_t)((uint32_t)u16_ep[2] | ((uint32_t)u16_ep[3] << UINT32_C(16)));
                 buf_right_ch[count] = (float)data;
-                u16_ep += 4;
+                u16_ep += UINT32_C(4);
                 count++;
             }
             break;
 
-        case 24:
-            length = in_length / 3; // (3byte(24bit) /ch)
+        case UINT32_C(24):
+            length = in_length / UINT32_C(3); // (3byte(24bit) /ch)
             length = buffer_length_limiter(audio_state.freq, length);
             sample_num = length;
             while (sample_num--) {
-                data = (int32_t)(((uint32_t)u16_ep[0] << 8) | ((uint32_t)u16_ep[1] << 24));
+                data = (int32_t)(((uint32_t)u16_ep[0] << UINT32_C(8))
+                                 | ((uint32_t)u16_ep[1] << UINT32_C(24)));
                 buf_left_ch[count] = (float)data;
-                data = (int32_t)(((uint32_t)u16_ep[1] & 0xFF00) | ((uint32_t)u16_ep[2] << 16));
+                data = (int32_t)(((uint32_t)u16_ep[1] & UINT32_C(0xFF00))
+                                 | ((uint32_t)u16_ep[2] << UINT32_C(16)));
                 buf_right_ch[count] = (float)data;
-                u16_ep += 3;
+                u16_ep += UINT32_C(3);
                 count++;
             }
             break;
 
-        case 16:
+        case UINT32_C(16):
         default:
-            length = in_length / 2; // (2byte(16bit) /ch)
+            length = in_length / UINT32_C(2); // (2byte(16bit) /ch)
             length = buffer_length_limiter(audio_state.freq, length);
             sample_num = length;
             while (sample_num--) {
-                data = (int32_t)((uint32_t)*i16_ep++ << 16);
+                data = (int32_t)((uint32_t)*i16_ep++ << UINT32_C(16));
                 buf_left_ch[count] = (float)data;
-                data = (int32_t)((uint32_t)*i16_ep++ << 16);
+                data = (int32_t)((uint32_t)*i16_ep++ << UINT32_C(16));
                 buf_right_ch[count] = (float)data;
                 count++;
             }
@@ -415,8 +417,8 @@ static uint __not_in_flash_func(usb_ep_data_acquire)(
 static void as_sync_packet(struct usb_endpoint *ep) {
     assert(ep->current_transfer);
     struct usb_buffer *buffer = usb_current_in_packet_buffer(ep);
-    assert(buffer->data_max >= 3);
-    buffer->data_len = 3;
+    assert(buffer->data_max >= UINT16_C(3));
+    buffer->data_len = UINT16_C(3);
 
     // Feedbackパラメータ計算 アップサンプリングバッファの使用率でFBをかけている
     float ratio = get_ratio_upsampling_core0(audio_state.freq);
@@ -425,24 +427,24 @@ static void as_sync_packet(struct usb_endpoint *ep) {
     int32_t adjust_value = saturation_i32((int32_t)deviation, FB_ADJ_LIMIT, -FB_ADJ_LIMIT);
 
     uint32_t feedback_fs = audio_state.freq + (uint32_t)adjust_value;
-    uint32_t feedback = (feedback_fs << 14) / 1000;
+    uint32_t feedback = (feedback_fs << UINT32_C(14)) / UINT32_C(1000);
 
     buffer->data[0] = (uint8_t)feedback;
-    buffer->data[1] = (uint8_t)(feedback >> 8U);
-    buffer->data[2] = (uint8_t)(feedback >> 16U);
+    buffer->data[1] = (uint8_t)(feedback >> UINT32_C(8));
+    buffer->data[2] = (uint8_t)(feedback >> UINT32_C(16));
 
-    usb_grow_transfer(ep->current_transfer, 1);
+    usb_grow_transfer(ep->current_transfer, UINT32_C(1));
     usb_packet_done(ep);
 }
 
 static const struct usb_transfer_type as_transfer_type = {
     .on_packet = as_audio_packet,
-    .initial_packet_count = 1,
+    .initial_packet_count = UINT8_C(1),
 };
 
 static const struct usb_transfer_type as_sync_transfer_type = {
     .on_packet = as_sync_packet,
-    .initial_packet_count = 1,
+    .initial_packet_count = UINT8_C(1),
 };
 
 static struct usb_transfer as_transfer;
@@ -450,13 +452,13 @@ static struct usb_transfer as_sync_transfer;
 
 static bool do_get_current(struct usb_setup_packet *setup) {
     if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK) == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
-        switch (setup->wValue >> 8U) {
+        switch (setup->wValue >> UINT16_C(8)) {
             case FEATURE_MUTE_CONTROL: {
-                usb_start_tiny_control_in_transfer(audio_state.mute, 1);
+                usb_start_tiny_control_in_transfer(audio_state.mute, UINT32_C(1));
                 return true;
             }
             case FEATURE_VOLUME_CONTROL: {
-                usb_start_tiny_control_in_transfer((uint32_t)audio_state.acq_volume, 2);
+                usb_start_tiny_control_in_transfer((uint32_t)audio_state.acq_volume, UINT32_C(2));
                 return true;
             }
             default:
@@ -464,8 +466,8 @@ static bool do_get_current(struct usb_setup_packet *setup) {
         }
     } else if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK)
                == USB_REQ_TYPE_RECIPIENT_ENDPOINT) {
-        if ((setup->wValue >> 8U) == ENDPOINT_FREQ_CONTROL) {
-            usb_start_tiny_control_in_transfer(audio_state.freq, 3);
+        if ((setup->wValue >> UINT16_C(8)) == ENDPOINT_FREQ_CONTROL) {
+            usb_start_tiny_control_in_transfer(audio_state.freq, UINT32_C(3));
             return true;
         }
     }
@@ -476,9 +478,9 @@ static bool do_get_minimum(struct usb_setup_packet *setup) {
     //    usb_debug("AUDIO_REQ_GET_MIN\n");
 
     if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK) == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
-        switch (setup->wValue >> 8U) {
+        switch (setup->wValue >> UINT16_C(8)) {
             case FEATURE_VOLUME_CONTROL: {
-                usb_start_tiny_control_in_transfer((uint32_t)MIN_VOLUME, 2);
+                usb_start_tiny_control_in_transfer((uint32_t)MIN_VOLUME, UINT32_C(2));
                 return true;
             }
             default:
@@ -492,9 +494,9 @@ static bool do_get_maximum(struct usb_setup_packet *setup) {
     //    usb_debug("AUDIO_REQ_GET_MAX\n");
 
     if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK) == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
-        switch (setup->wValue >> 8U) {
+        switch (setup->wValue >> UINT16_C(8)) {
             case FEATURE_VOLUME_CONTROL: {
-                usb_start_tiny_control_in_transfer(MAX_VOLUME, 2);
+                usb_start_tiny_control_in_transfer(MAX_VOLUME, UINT32_C(2));
                 return true;
             }
             default:
@@ -508,9 +510,9 @@ static bool do_get_resolution(struct usb_setup_packet *setup) {
     //    usb_debug("AUDIO_REQ_GET_RES\n");
 
     if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK) == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
-        switch (setup->wValue >> 8U) {
+        switch (setup->wValue >> UINT16_C(8)) {
             case FEATURE_VOLUME_CONTROL: {
-                usb_start_tiny_control_in_transfer(VOLUME_RESOLUTION, 2);
+                usb_start_tiny_control_in_transfer(VOLUME_RESOLUTION, UINT32_C(2));
                 return true;
             }
             default:
@@ -537,7 +539,7 @@ static void audio_set_volume(int16_t volume) {
 static void audio_cmd_packet(struct usb_endpoint *ep) {
     assert(audio_control_cmd_t.cmd == AUDIO_REQ_SetCurrent);
     struct usb_buffer *buffer = usb_current_out_packet_buffer(ep);
-    audio_control_cmd_t.cmd = 0;
+    audio_control_cmd_t.cmd = UINT8_C(0);
     if (buffer->data_len >= audio_control_cmd_t.len) {
         if (audio_control_cmd_t.type == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
             switch (audio_control_cmd_t.cs) {
@@ -549,7 +551,7 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
                     break;
                 }
                 case FEATURE_VOLUME_CONTROL: {
-                    uint32_t volume = buffer->data[0] | ((uint32_t)buffer->data[1] << 8);
+                    uint32_t volume = buffer->data[0] | ((uint32_t)buffer->data[1] << UINT32_C(8));
                     audio_set_volume((int16_t)volume);
                     break;
                 }
@@ -558,8 +560,8 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
             }
         } else if (audio_control_cmd_t.type == USB_REQ_TYPE_RECIPIENT_ENDPOINT) {
             if (audio_control_cmd_t.cs == ENDPOINT_FREQ_CONTROL) {
-                uint32_t new_freq = buffer->data[0] | ((uint32_t)buffer->data[1] << 8)
-                                    | ((uint32_t)buffer->data[2] << 16);
+                uint32_t new_freq = buffer->data[0] | ((uint32_t)buffer->data[1] << UINT32_C(8))
+                                    | ((uint32_t)buffer->data[2] << UINT32_C(16));
                 if (audio_state.freq != new_freq) {
                     audio_state.freq = new_freq;
                     if (USE_ESS_DAC && KIND_ESS_DAC == ES9038Q2M) {
@@ -581,27 +583,27 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
 
 static const struct usb_transfer_type audio_cmd_transfer_type = {
     .on_packet = audio_cmd_packet,
-    .initial_packet_count = 1,
+    .initial_packet_count = UINT8_C(1),
 };
 
 static bool as_set_alternate(__unused struct usb_interface *interface, uint alt) {
     assert(interface == &as_op_interface);
     switch (alt) {
-        case 3:
-            audio_state.bit_depth = 32;
+        case UINT32_C(3):
+            audio_state.bit_depth = UINT32_C(32);
             break;
-        case 2:
-            audio_state.bit_depth = 24;
+        case UINT32_C(2):
+            audio_state.bit_depth = UINT32_C(24);
             break;
-        case 1:
-            audio_state.bit_depth = 16;
+        case UINT32_C(1):
+            audio_state.bit_depth = UINT32_C(16);
             break;
-        case 0:
+        case UINT32_C(0):
         default:
             break;
     }
     //    usb_warn("SET ALTERNATE %d, bit_depth = %d\n", alt, audio_state.bit_depth);
-    return alt < 4;
+    return alt < UINT32_C(4);
 }
 
 static bool do_set_current(struct usb_setup_packet *setup) {
@@ -611,12 +613,12 @@ static bool do_set_current(struct usb_setup_packet *setup) {
 #endif
 #endif
 
-    if (setup->wLength && setup->wLength < 64) {
+    if (setup->wLength && setup->wLength < UINT16_C(64)) {
         audio_control_cmd_t.cmd = AUDIO_REQ_SetCurrent;
         audio_control_cmd_t.type = setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK;
         audio_control_cmd_t.len = (uint8_t)setup->wLength;
-        audio_control_cmd_t.unit = (uint8_t)(setup->wIndex >> 8U);
-        audio_control_cmd_t.cs = (uint8_t)(setup->wValue >> 8U);
+        audio_control_cmd_t.unit = (uint8_t)(setup->wIndex >> UINT16_C(8));
+        audio_control_cmd_t.cs = (uint8_t)(setup->wValue >> UINT16_C(8));
         audio_control_cmd_t.cn = (uint8_t)setup->wValue;
         usb_start_control_out_transfer(&audio_cmd_transfer_type);
         return true;
@@ -626,7 +628,7 @@ static bool do_set_current(struct usb_setup_packet *setup) {
 
 static bool
 ac_setup_request_handler(__unused struct usb_interface *interface, struct usb_setup_packet *setup) {
-    setup = __builtin_assume_aligned(setup, 4);
+    setup = __builtin_assume_aligned(setup, UINT32_C(4));
     if (USB_REQ_TYPE_TYPE_CLASS == (setup->bmRequestType & USB_REQ_TYPE_TYPE_MASK)) {
         switch (setup->bRequest) {
             case AUDIO_REQ_SetCurrent:
@@ -653,7 +655,7 @@ ac_setup_request_handler(__unused struct usb_interface *interface, struct usb_se
 
 static bool
 as_setup_request_handler(__unused struct usb_endpoint *ep, struct usb_setup_packet *setup) {
-    setup = __builtin_assume_aligned(setup, 4);
+    setup = __builtin_assume_aligned(setup, UINT32_C(4));
     if (USB_REQ_TYPE_TYPE_CLASS == (setup->bmRequestType & USB_REQ_TYPE_TYPE_MASK)) {
         switch (setup->bRequest) {
             case AUDIO_REQ_SetCurrent:
@@ -680,7 +682,7 @@ as_setup_request_handler(__unused struct usb_endpoint *ep, struct usb_setup_pack
 
 void usb_sound_card_init(void) {
     // msd_interface.setup_request_handler = msd_setup_request_handler;
-    usb_interface_init(&ac_interface, &audio_device_config.ac_interface, NULL, 0, true);
+    usb_interface_init(&ac_interface, &audio_device_config.ac_interface, NULL, UINT32_C(0), true);
     ac_interface.setup_request_handler = ac_setup_request_handler;
 
     static struct usb_endpoint *const op_endpoints[] = {&ep_op_out, &ep_op_sync};
@@ -721,13 +723,13 @@ static void as_audio_packet(struct usb_endpoint *ep) {
     struct usb_buffer *usb_buffer = usb_current_out_packet_buffer(ep);
 
     // ※uint8データ長をint16データ長(1/2)に変換
-    uint length = usb_buffer->data_len >> 1;
+    uint32_t length = usb_buffer->data_len >> UINT16_C(1);
 
     static float ep_Lch[SIZE_EP_BUFFER];
     static float ep_Rch[SIZE_EP_BUFFER];
-    static uint32_t last_freq = 0;
-    static uint16_t last_ratio = 0;
-    static uint16_t last_ratio_core1 = 0;
+    static uint32_t last_freq = UINT32_C(0);
+    static uint16_t last_ratio = UINT16_C(0);
+    static uint16_t last_ratio_core1 = UINT16_C(0);
     static bool last_power = false;
     static float fft_gain_ratio = 1.0F;
 
@@ -742,9 +744,9 @@ static void as_audio_packet(struct usb_endpoint *ep) {
     if (audio_state.freq != last_freq || ratio != last_ratio || ratio_core1 != last_ratio_core1
         || power_mode != last_power) {
         float gain_core0 = 1.0F;
-        if (ratio == 8 && !power_mode) {
+        if (ratio == UINT16_C(8) && !power_mode) {
             const FFT_FIR_PROFILE *profile_stage1 =
-                fft_fir_core0_select_profile(audio_state.freq, 4, power_mode);
+                fft_fir_core0_select_profile(audio_state.freq, UINT16_C(4), power_mode);
             if (profile_stage1) {
                 gain_core0 = profile_stage1->gain_ratio;
             } else {
@@ -759,7 +761,7 @@ static void as_audio_packet(struct usb_endpoint *ep) {
         }
 
         float gain_core1 = 1.0F;
-        if (ratio_core1 > 1) {
+        if (ratio_core1 > UINT16_C(1)) {
             uint32_t freq_in = audio_state.freq * get_ratio_upsampling_core0(audio_state.freq);
             const FFT_FIR_PROFILE *profile =
                 fft_fir_core0_select_profile(freq_in, ratio_core1, power_mode);
@@ -781,6 +783,6 @@ static void as_audio_packet(struct usb_endpoint *ep) {
     ringbuf_write_array_no_spinlock((int32_t *)ep_Rch, length, &buffer_ep_Rch);
 
     // usb epデータコピー完了処理
-    usb_grow_transfer(ep->current_transfer, 1);
+    usb_grow_transfer(ep->current_transfer, UINT32_C(1));
     usb_packet_done(ep);
 }

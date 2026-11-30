@@ -24,23 +24,23 @@ static arm_biquad_casd_df1_inst_f32 biquad_filter4L;
 static arm_biquad_casd_df1_inst_f32 biquad_filter4R;
 
 // 双二次フィルタ状態バッファ
-static float biquad3L_state[SIZE_BQ_FILTER_3 * 4];
-static float biquad3R_state[SIZE_BQ_FILTER_3 * 4];
-static float biquad4L_state[SIZE_BQ_FILTER_4 * 4];
-static float biquad4R_state[SIZE_BQ_FILTER_4 * 4];
+static float biquad3L_state[SIZE_BQ_FILTER_3 * UINT32_C(4)];
+static float biquad3R_state[SIZE_BQ_FILTER_3 * UINT32_C(4)];
+static float biquad4L_state[SIZE_BQ_FILTER_4 * UINT32_C(4)];
+static float biquad4R_state[SIZE_BQ_FILTER_4 * UINT32_C(4)];
 
 // 双二次フィルタ係数
-static float biquad3_coeffs[SIZE_BQ_FILTER_3 * 5];
-static float biquad4_coeffs[SIZE_BQ_FILTER_4 * 5];
+static float biquad3_coeffs[SIZE_BQ_FILTER_3 * UINT32_C(5)];
+static float biquad4_coeffs[SIZE_BQ_FILTER_4 * UINT32_C(5)];
 
 // BiQuad-IIRフィルタの係数を初期化する
 void upsampling_bq_init(void) {
-    for (uint16_t i = 0; i < SIZE_BQ_FILTER_3; i++) {
-        biquad3_coeffs[i * 5 + 0] = coef_bq_filter_2x_3[i][0];
-        biquad3_coeffs[i * 5 + 1] = coef_bq_filter_2x_3[i][1];
-        biquad3_coeffs[i * 5 + 2] = coef_bq_filter_2x_3[i][2];
-        biquad3_coeffs[i * 5 + 3] = -coef_bq_filter_2x_3[i][4];
-        biquad3_coeffs[i * 5 + 4] = -coef_bq_filter_2x_3[i][5];
+    for (uint16_t i = UINT16_C(0); i < SIZE_BQ_FILTER_3; i++) {
+        biquad3_coeffs[i * UINT16_C(5) + UINT16_C(0)] = coef_bq_filter_2x_3[i][0];
+        biquad3_coeffs[i * UINT16_C(5) + UINT16_C(1)] = coef_bq_filter_2x_3[i][1];
+        biquad3_coeffs[i * UINT16_C(5) + UINT16_C(2)] = coef_bq_filter_2x_3[i][2];
+        biquad3_coeffs[i * UINT16_C(5) + UINT16_C(3)] = -coef_bq_filter_2x_3[i][4];
+        biquad3_coeffs[i * UINT16_C(5) + UINT16_C(4)] = -coef_bq_filter_2x_3[i][5];
     }
     arm_biquad_cascade_df1_init_f32(
         &biquad_filter3L,
@@ -55,12 +55,12 @@ void upsampling_bq_init(void) {
         biquad3R_state
     );
 
-    for (uint16_t i = 0; i < SIZE_BQ_FILTER_4; i++) {
-        biquad4_coeffs[i * 5 + 0] = coef_bq_filter_4x_0[i][0];
-        biquad4_coeffs[i * 5 + 1] = coef_bq_filter_4x_0[i][1];
-        biquad4_coeffs[i * 5 + 2] = coef_bq_filter_4x_0[i][2];
-        biquad4_coeffs[i * 5 + 3] = -coef_bq_filter_4x_0[i][4];
-        biquad4_coeffs[i * 5 + 4] = -coef_bq_filter_4x_0[i][5];
+    for (uint16_t i = UINT16_C(0); i < SIZE_BQ_FILTER_4; i++) {
+        biquad4_coeffs[i * UINT16_C(5) + UINT16_C(0)] = coef_bq_filter_4x_0[i][0];
+        biquad4_coeffs[i * UINT16_C(5) + UINT16_C(1)] = coef_bq_filter_4x_0[i][1];
+        biquad4_coeffs[i * UINT16_C(5) + UINT16_C(2)] = coef_bq_filter_4x_0[i][2];
+        biquad4_coeffs[i * UINT16_C(5) + UINT16_C(3)] = -coef_bq_filter_4x_0[i][4];
+        biquad4_coeffs[i * UINT16_C(5) + UINT16_C(4)] = -coef_bq_filter_4x_0[i][5];
     }
     arm_biquad_cascade_df1_init_f32(
         &biquad_filter4L,
@@ -78,13 +78,13 @@ void upsampling_bq_init(void) {
 
 // BiQuad-IIRフィルタの遅延バッファをクリアする
 void upsampling_bq_clear_state(void) {
-    for (uint16_t i = 0; i < SIZE_BQ_DELAY_3 * 4; i++) {
-        biquad3L_state[i] = 0;
-        biquad3R_state[i] = 0;
+    for (uint16_t i = UINT16_C(0); i < SIZE_BQ_DELAY_3 * UINT32_C(4); i++) {
+        biquad3L_state[i] = 0.0F;
+        biquad3R_state[i] = 0.0F;
     }
-    for (uint16_t i = 0; i < SIZE_BQ_DELAY_4 * 4; i++) {
-        biquad4L_state[i] = 0;
-        biquad4R_state[i] = 0;
+    for (uint16_t i = UINT16_C(0); i < SIZE_BQ_DELAY_4 * UINT32_C(4); i++) {
+        biquad4L_state[i] = 0.0F;
+        biquad4R_state[i] = 0.0F;
     }
 }
 
@@ -95,12 +95,12 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_2x_3)(
     float *p_out,
     arm_biquad_casd_df1_inst_f32 *S
 ) {
-    if (length == 0) {
-        return 0;
+    if (length == UINT32_C(0)) {
+        return UINT32_C(0);
     }
 
     uint32_t length_buffer = length;
-    float *NOS_buffer = (float *)malloc(sizeof(float) * (length << 1));
+    float *NOS_buffer = (float *)malloc(sizeof(float) * (length << UINT32_C(1)));
     float *p_NOS_buffer = NOS_buffer;
 
     // サンプル数を2倍にする NOS方式
@@ -110,10 +110,10 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_2x_3)(
     }
 
     // BiQuad-IIRフィルタを実行する
-    arm_biquad_cascade_df1_f32(S, NOS_buffer, p_out, length << 1);
+    arm_biquad_cascade_df1_f32(S, NOS_buffer, p_out, length << UINT32_C(1));
 
     free(NOS_buffer);
-    return length << 1;
+    return length << UINT32_C(1);
 }
 
 // upsampling biquad IIR filter NOS統合版 (RAM上で実行する)
@@ -123,12 +123,12 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_4x_0)(
     float *p_out,
     arm_biquad_casd_df1_inst_f32 *S
 ) {
-    if (length == 0) {
-        return 0;
+    if (length == UINT32_C(0)) {
+        return UINT32_C(0);
     }
 
     uint32_t length_buffer = length;
-    float *NOS_buffer = (float *)malloc(sizeof(float) * (length << 2));
+    float *NOS_buffer = (float *)malloc(sizeof(float) * (length << UINT32_C(2)));
     float *p_NOS_buffer = NOS_buffer;
 
     // サンプル数を4倍にする NOS方式
@@ -140,10 +140,10 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_4x_0)(
     }
 
     // BiQuad-IIRフィルタを実行する
-    arm_biquad_cascade_df1_f32(S, NOS_buffer, p_out, length << 2);
+    arm_biquad_cascade_df1_f32(S, NOS_buffer, p_out, length << UINT32_C(2));
 
     free(NOS_buffer);
-    return length << 2;
+    return length << UINT32_C(2);
 }
 
 uint32_t __not_in_flash_func(upsampling_bq_2x)(

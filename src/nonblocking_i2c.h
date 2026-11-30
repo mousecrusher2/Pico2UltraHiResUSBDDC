@@ -9,7 +9,6 @@
 #define NONBLOCKING_I2C_H_
 
 #include <stdbool.h>
-#include <stddef.h>
 #include <stdint.h>
 
 #include <hardware/i2c.h>
@@ -41,7 +40,7 @@ void i2c_write_dma(
     i2c_inst_t *i2c,
     uint8_t addr_7bit,
     const uint8_t *data,
-    size_t len,
+    uint32_t len,
     bool nostop
 );
 
@@ -58,7 +57,7 @@ void i2c_ringbuf_set_data(
     i2c_inst_t *i2c,
     uint8_t addr_7bit,
     const uint8_t *data,
-    size_t len,
+    uint32_t len,
     bool nostop,
     I2C_RB_DATA *output
 );

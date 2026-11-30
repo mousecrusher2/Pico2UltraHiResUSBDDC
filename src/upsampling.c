@@ -50,19 +50,19 @@ static void __not_in_flash_func(halfband_interp2)(
     uint32_t center_index,
     float *state
 ) {
-    for (uint32_t n = 0; n < length; n++) {
-        for (uint32_t i = even_taps_len - 1; i > 0; i--) {
-            state[i] = state[i - 1];
+    for (uint32_t n = UINT32_C(0); n < length; n++) {
+        for (uint32_t i = even_taps_len - UINT32_C(1); i > UINT32_C(0); i--) {
+            state[i] = state[i - UINT32_C(1)];
         }
         state[0] = input[n];
 
         float acc = 0.0F;
-        for (uint32_t i = 0; i < even_taps_len; i++) {
+        for (uint32_t i = UINT32_C(0); i < even_taps_len; i++) {
             acc += even_taps[i] * state[i];
         }
 
-        output[(n * 2U)] = acc;
-        output[(n * 2U) + 1U] = center * state[center_index];
+        output[(n * UINT32_C(2))] = acc;
+        output[(n * UINT32_C(2)) + UINT32_C(1)] = center * state[center_index];
     }
 }
 
@@ -79,13 +79,13 @@ void init_upsampling_filter(void) {
 }
 
 static void clear_core1_halfband_state(void) {
-    for (uint16_t i = 0; i < FFT_FIR_HALF_BAND_EVEN_TAPS_44_HI; i++) {
-        hb_state_core1_L_44_hi[i] = 0;
-        hb_state_core1_R_44_hi[i] = 0;
+    for (uint16_t i = UINT16_C(0); i < FFT_FIR_HALF_BAND_EVEN_TAPS_44_HI; i++) {
+        hb_state_core1_L_44_hi[i] = 0.0F;
+        hb_state_core1_R_44_hi[i] = 0.0F;
     }
-    for (uint16_t i = 0; i < FFT_FIR_HALF_BAND_EVEN_TAPS_48_HI; i++) {
-        hb_state_core1_L_48_hi[i] = 0;
-        hb_state_core1_R_48_hi[i] = 0;
+    for (uint16_t i = UINT16_C(0); i < FFT_FIR_HALF_BAND_EVEN_TAPS_48_HI; i++) {
+        hb_state_core1_L_48_hi[i] = 0.0F;
+        hb_state_core1_R_48_hi[i] = 0.0F;
     }
 }
 
@@ -98,13 +98,13 @@ static void clear_core1_polyphase_state(void) {
 // BiQuad-IIRフィルタの遅延バッファをクリアする
 void clear_bq_filter_delay(void) {
     upsampling_bq_clear_state();
-    for (uint16_t i = 0; i < FFT_FIR_HALF_BAND_EVEN_TAPS_44; i++) {
-        hb_state_L_44[i] = 0;
-        hb_state_R_44[i] = 0;
+    for (uint16_t i = UINT16_C(0); i < FFT_FIR_HALF_BAND_EVEN_TAPS_44; i++) {
+        hb_state_L_44[i] = 0.0F;
+        hb_state_R_44[i] = 0.0F;
     }
-    for (uint16_t i = 0; i < FFT_FIR_HALF_BAND_EVEN_TAPS_48; i++) {
-        hb_state_L_48[i] = 0;
-        hb_state_R_48[i] = 0;
+    for (uint16_t i = UINT16_C(0); i < FFT_FIR_HALF_BAND_EVEN_TAPS_48; i++) {
+        hb_state_L_48[i] = 0.0F;
+        hb_state_R_48[i] = 0.0F;
     }
     clear_core1_halfband_state();
     clear_core1_polyphase_state();
@@ -125,29 +125,29 @@ static void __not_in_flash_func(polyphase_interp2)(
     const float *odd = profile->odd_taps;
     uint32_t idx = state->index;
 
-    for (uint32_t n = 0; n < length; n++) {
+    for (uint32_t n = UINT32_C(0); n < length; n++) {
         idx++;
         if (idx >= phase_len) {
-            idx = 0;
+            idx = UINT32_C(0);
         }
         state->hist[idx] = input[n];
 
         float acc_even = 0.0F;
         float acc_odd = 0.0F;
         uint32_t h = idx;
-        for (uint32_t k = 0; k < phase_len; k++) {
+        for (uint32_t k = UINT32_C(0); k < phase_len; k++) {
             float sample = state->hist[h];
             acc_even += even[k] * sample;
             acc_odd += odd[k] * sample;
-            if (h == 0) {
-                h = phase_len - 1;
+            if (h == UINT32_C(0)) {
+                h = phase_len - UINT32_C(1);
             } else {
                 h--;
             }
         }
 
-        output[(n * 2U)] = acc_even;
-        output[(n * 2U) + 1U] = acc_odd;
+        output[(n * UINT32_C(2))] = acc_even;
+        output[(n * UINT32_C(2)) + UINT32_C(1)] = acc_odd;
     }
     state->index = idx;
 }
@@ -155,31 +155,31 @@ static void __not_in_flash_func(polyphase_interp2)(
 
 uint32_t upsampling_core1_get_block_len(void) {
     uint16_t ratio = get_ratio_upsampling_core1();
-    if (ratio <= 1) {
-        return 0;
+    if (ratio <= UINT16_C(1)) {
+        return UINT32_C(0);
     }
-    if (ratio == 4) {
-        return 0;
+    if (ratio == UINT16_C(4)) {
+        return UINT32_C(0);
     }
 
     uint32_t freq_in = audio_state.freq * get_ratio_upsampling_core0(audio_state.freq);
     uint32_t freq_out = freq_in * ratio;
-    if (freq_out == 1536000U) {
-        return 0;
+    if (freq_out == UINT32_C(1536000)) {
+        return UINT32_C(0);
     }
 #if CORE1_FIR_MODE == CORE1_FIR_MODE_POLYPHASE
-    if (ratio == 2) {
-        return 0;
+    if (ratio == UINT16_C(2)) {
+        return UINT32_C(0);
     }
 #elif CORE1_FIR_MODE == CORE1_FIR_MODE_HALF_BAND
-    if (ratio == 2 && freq_in >= 352800) {
-        return 0;
+    if (ratio == UINT16_C(2) && freq_in >= UINT32_C(352800)) {
+        return UINT32_C(0);
     }
 #endif
     const FFT_FIR_PROFILE *profile =
         fft_fir_core1_select_profile(freq_in, ratio, is_high_power_mode);
     if (profile == NULL) {
-        return 0;
+        return UINT32_C(0);
     }
 
     return profile->input_len;
@@ -199,14 +199,15 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
     uint32_t save;
     const FFT_FIR_PROFILE *profile;
     bool is_44k1_family =
-        (audio_state.freq == 44100 || audio_state.freq == 88200 || audio_state.freq == 176400);
+        (audio_state.freq == UINT32_C(44100) || audio_state.freq == UINT32_C(88200)
+            || audio_state.freq == UINT32_C(176400));
 
-    if (size_buf <= 0) {
+    if (size_buf <= INT32_C(0)) {
         return;
     }
 
-    if (ratio <= 1) {
-        uint32_t length = (uint32_t)saturation_i32(size_buf, FFT_FIR_MAX_INPUT, 0);
+    if (ratio <= UINT16_C(1)) {
+        uint32_t length = (uint32_t)saturation_i32(size_buf, FFT_FIR_MAX_INPUT, INT32_C(0));
         if (get_size_remain(&buffer_upsr_data_Lch_0) < (int32_t)length) {
             return;
         }
@@ -223,12 +224,12 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
         return;
     }
 
-    uint16_t stage1_ratio = 0;
-    if (ratio == 8 && !is_high_power_mode) {
-        stage1_ratio = 4;
+    uint16_t stage1_ratio = UINT16_C(0);
+    if (ratio == UINT16_C(8) && !is_high_power_mode) {
+        stage1_ratio = UINT16_C(4);
     }
 
-    if (stage1_ratio > 0) {
+    if (stage1_ratio > UINT16_C(0)) {
         const FFT_FIR_PROFILE *profile_stage1 =
             fft_fir_core0_select_profile(audio_state.freq, stage1_ratio, is_high_power_mode);
         if (profile_stage1 == NULL) {
@@ -237,7 +238,7 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
 
         uint32_t input_len = profile_stage1->input_len;
         uint32_t stage1_out_len = input_len * stage1_ratio;
-        uint32_t output_len = stage1_out_len * 2U;
+        uint32_t output_len = stage1_out_len * UINT32_C(2);
         if (output_len != (input_len * ratio)) {
             goto single_stage;
         }
@@ -260,9 +261,9 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
             (float *)buffer_copy_from_ep_right_ch,
             fft_stage1_L,
             fft_stage1_R,
-            0
+            UINT8_C(0)
         );
-        if (produced_stage1 == 0 || produced_stage1 != stage1_out_len) {
+        if (produced_stage1 == UINT32_C(0) || produced_stage1 != stage1_out_len) {
             return;
         }
 
@@ -334,7 +335,7 @@ single_stage:
         fft_output_L,
         fft_output_R
     );
-    if (produced == 0) {
+    if (produced == UINT32_C(0)) {
         return;
     }
 
@@ -352,41 +353,41 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
     uint32_t length
 ) {
     uint16_t ratio = get_ratio_upsampling_core1();
-    if (ratio <= 1) {
+    if (ratio <= UINT16_C(1)) {
         memcpy(out_L, in_L, sizeof(float) * length);
         memcpy(out_R, in_R, sizeof(float) * length);
         return length;
     }
-    if (ratio == 4) {
+    if (ratio == UINT16_C(4)) {
         goto fallback_iir;
     }
 
     uint32_t freq_in = audio_state.freq * get_ratio_upsampling_core0(audio_state.freq);
 #if CORE1_FIR_MODE == CORE1_FIR_MODE_POLYPHASE
-    if (ratio == 2) {
+    if (ratio == UINT16_C(2)) {
         const CORE1_POLY_PROFILE *profile = NULL;
         switch (freq_in) {
-            case 88200:
+            case UINT32_C(88200):
                 profile = is_high_power_mode ? &core1_poly_in88200_to_176400_u2_hp
                                              : &core1_poly_in88200_to_176400_u2_lp;
                 break;
-            case 96000:
+            case UINT32_C(96000):
                 profile = is_high_power_mode ? &core1_poly_in96000_to_192000_u2_hp
                                              : &core1_poly_in96000_to_192000_u2_lp;
                 break;
-            case 176400:
+            case UINT32_C(176400):
                 profile = is_high_power_mode ? &core1_poly_in176400_to_352800_u2_hp
                                              : &core1_poly_in176400_to_352800_u2_lp;
                 break;
-            case 192000:
+            case UINT32_C(192000):
                 profile = is_high_power_mode ? &core1_poly_in192000_to_384000_u2_hp
                                              : &core1_poly_in192000_to_384000_u2_lp;
                 break;
-            case 352800:
+            case UINT32_C(352800):
                 profile = is_high_power_mode ? &core1_poly_in352800_to_705600_u2_hp
                                              : &core1_poly_in352800_to_705600_u2_lp;
                 break;
-            case 384000:
+            case UINT32_C(384000):
                 profile = is_high_power_mode ? &core1_poly_in384000_to_768000_u2_hp
                                              : &core1_poly_in384000_to_768000_u2_lp;
                 break;
@@ -400,13 +401,14 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
             }
             polyphase_interp2(profile, in_L, out_L, length, &core1_poly_state_L);
             polyphase_interp2(profile, in_R, out_R, length, &core1_poly_state_R);
-            return length * 2U;
+            return length * UINT32_C(2);
         }
     }
 #elif CORE1_FIR_MODE == CORE1_FIR_MODE_HALF_BAND
     bool is_44k1_family =
-        (audio_state.freq == 44100 || audio_state.freq == 88200 || audio_state.freq == 176400);
-    if (ratio == 2 && freq_in >= 352800) {
+        (audio_state.freq == UINT32_C(44100) || audio_state.freq == UINT32_C(88200)
+            || audio_state.freq == UINT32_C(176400));
+    if (ratio == UINT16_C(2) && freq_in >= UINT32_C(352800)) {
         const float *hb_even =
             is_44k1_family ? fft_fir_halfband_even_44_hi : fft_fir_halfband_even_48_hi;
         float hb_center =
@@ -440,7 +442,7 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
             hb_center_index,
             hb_state_R
         );
-        return length * 2U;
+        return length * UINT32_C(2);
     }
 #endif
     const FFT_FIR_PROFILE *profile =
@@ -450,13 +452,13 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
     }
 
     uint32_t block_len = profile->input_len;
-    if (block_len == 0 || length < block_len) {
-        return 0;
+    if (block_len == UINT32_C(0) || length < block_len) {
+        return UINT32_C(0);
     }
 
     uint32_t blocks = length / block_len;
-    uint32_t out_count = 0;
-    for (uint32_t b = 0; b < blocks; b++) {
+    uint32_t out_count = UINT32_C(0);
+    for (uint32_t b = UINT32_C(0); b < blocks; b++) {
         uint32_t offset = b * block_len;
         uint32_t produced = fft_fir_core1_process_block(
             profile,
@@ -465,18 +467,18 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
             out_L + out_count,
             out_R + out_count
         );
-        if (produced == 0) {
-            return 0;
+        if (produced == UINT32_C(0)) {
+            return UINT32_C(0);
         }
         out_count += produced;
     }
     return out_count;
 
 fallback_iir:
-    if (ratio == 4) {
+    if (ratio == UINT16_C(4)) {
         return upsampling_bq_4x(in_L, in_R, out_L, out_R, length);
     }
-    if (ratio == 2) {
+    if (ratio == UINT16_C(2)) {
         return upsampling_bq_2x(in_L, in_R, out_L, out_R, length);
     }
     return length;

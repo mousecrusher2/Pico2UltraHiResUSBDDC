@@ -974,28 +974,40 @@ def write_coefficient_files(
         hf.write("#ifndef FFT_FIR_COEF_H_\n")
         hf.write("#define FFT_FIR_COEF_H_\n\n")
         hf.write("#include <stdint.h>\n\n")
-        hf.write(f"#define FFT_FIR_HEAD_BLOCK_LEN ({maxima['head_block_len']})\n")
-        hf.write(f"#define FFT_FIR_HEAD_FFT_LEN ({maxima['head_fft_len']})\n")
-        hf.write(f"#define FFT_FIR_TAIL_BLOCK_LEN ({maxima['tail_block_len']})\n")
-        hf.write(f"#define FFT_FIR_TAIL_FFT_LEN ({maxima['tail_fft_len']})\n")
-        hf.write(f"#define FFT_FIR_MAX_FFT_LEN ({max_fft_len})\n")
+        hf.write(
+            f"#define FFT_FIR_HEAD_BLOCK_LEN (UINT32_C({maxima['head_block_len']}))\n"
+        )
+        hf.write(f"#define FFT_FIR_HEAD_FFT_LEN (UINT32_C({maxima['head_fft_len']}))\n")
+        hf.write(
+            f"#define FFT_FIR_TAIL_BLOCK_LEN (UINT32_C({maxima['tail_block_len']}))\n"
+        )
+        hf.write(f"#define FFT_FIR_TAIL_FFT_LEN (UINT32_C({maxima['tail_fft_len']}))\n")
+        hf.write(f"#define FFT_FIR_MAX_FFT_LEN (UINT32_C({max_fft_len}))\n")
         hf.write("#define FFT_FIR_MAX_PACKED_LEN (FFT_FIR_MAX_FFT_LEN)\n")
-        hf.write(f"#define FFT_FIR_MAX_HEAD_PARTS ({max(1, maxima['head_parts'])})\n")
-        hf.write(f"#define FFT_FIR_MAX_TAIL_PARTS ({max(1, maxima['tail_parts'])})\n")
-        hf.write(f"#define FFT_FIR_MAX_UP_RATIO ({maxima['up_ratio']})\n")
-        hf.write(f"#define FFT_FIR_MAX_PHASE_LEN ({maxima['phase_len']})\n")
+        hf.write(
+            f"#define FFT_FIR_MAX_HEAD_PARTS (UINT32_C({max(1, maxima['head_parts'])}))\n"
+        )
+        hf.write(
+            f"#define FFT_FIR_MAX_TAIL_PARTS (UINT32_C({max(1, maxima['tail_parts'])}))\n"
+        )
+        hf.write(f"#define FFT_FIR_MAX_UP_RATIO (UINT32_C({maxima['up_ratio']}))\n")
+        hf.write(f"#define FFT_FIR_MAX_PHASE_LEN (UINT32_C({maxima['phase_len']}))\n")
         hf.write("#define FFT_FIR_MAX_INPUT (FFT_FIR_HEAD_BLOCK_LEN)\n")
         hf.write(
             "#define FFT_FIR_MAX_OUTPUT (FFT_FIR_HEAD_BLOCK_LEN * FFT_FIR_MAX_UP_RATIO)\n\n"
         )
-        hf.write(f"#define CORE1_POLY_TAPS_MAX ({maxima['poly_taps']})\n")
-        hf.write(f"#define CORE1_POLY_PHASE_LEN_MAX ({maxima['poly_phase_len']})\n\n")
+        hf.write(f"#define CORE1_POLY_TAPS_MAX (UINT32_C({maxima['poly_taps']}))\n")
+        hf.write(
+            f"#define CORE1_POLY_PHASE_LEN_MAX (UINT32_C({maxima['poly_phase_len']}))\n\n"
+        )
         for name, hb in halfbands.items():
             suffix = name.upper()
             even_count = hb.even_taps.shape[0]
-            hf.write(f"#define FFT_FIR_HALF_BAND_EVEN_TAPS_{suffix} ({even_count})\n")
             hf.write(
-                f"#define FFT_FIR_HALF_BAND_CENTER_INDEX_{suffix} ({hb.center_index})\n"
+                f"#define FFT_FIR_HALF_BAND_EVEN_TAPS_{suffix} (UINT32_C({even_count}))\n"
+            )
+            hf.write(
+                f"#define FFT_FIR_HALF_BAND_CENTER_INDEX_{suffix} (UINT32_C({hb.center_index}))\n"
             )
         hf.write("\n")
         hf.write("typedef struct\n{\n")
@@ -1127,19 +1139,19 @@ def write_coefficient_files(
             input_len = profile.input_len
             name_id = f"{profile.name_prefix}{spec.name}_{suffix}"
             cf.write(f"const FFT_FIR_PROFILE fft_fir_profile_{name_id} = {{\n")
-            cf.write(f"    .fs_out_hz = {int(spec.fs_out)},\n")
-            cf.write(f"    .passband_hz = {int(spec.f_pass)},\n")
-            cf.write(f"    .stopband_hz = {int(spec.f_stop)},\n")
-            cf.write(f"    .head_fft_len = {profile.head_fft_len},\n")
-            cf.write(f"    .head_block_len = {profile.head_block_len},\n")
-            cf.write(f"    .head_parts = {profile.head_parts},\n")
-            cf.write(f"    .tail_fft_len = {profile.tail_fft_len},\n")
-            cf.write(f"    .tail_block_len = {profile.tail_block_len},\n")
-            cf.write(f"    .tail_parts = {profile.tail_parts},\n")
-            cf.write(f"    .up_ratio = {spec.up_ratio},\n")
-            cf.write(f"    .phase_len = {phase_len},\n")
-            cf.write(f"    .input_len = {input_len},\n")
-            cf.write(f"    .taps = {taps_count},\n")
+            cf.write(f"    .fs_out_hz = UINT32_C({int(spec.fs_out)}),\n")
+            cf.write(f"    .passband_hz = UINT32_C({int(spec.f_pass)}),\n")
+            cf.write(f"    .stopband_hz = UINT32_C({int(spec.f_stop)}),\n")
+            cf.write(f"    .head_fft_len = UINT16_C({profile.head_fft_len}),\n")
+            cf.write(f"    .head_block_len = UINT16_C({profile.head_block_len}),\n")
+            cf.write(f"    .head_parts = UINT16_C({profile.head_parts}),\n")
+            cf.write(f"    .tail_fft_len = UINT16_C({profile.tail_fft_len}),\n")
+            cf.write(f"    .tail_block_len = UINT16_C({profile.tail_block_len}),\n")
+            cf.write(f"    .tail_parts = UINT16_C({profile.tail_parts}),\n")
+            cf.write(f"    .up_ratio = UINT16_C({spec.up_ratio}),\n")
+            cf.write(f"    .phase_len = UINT16_C({phase_len}),\n")
+            cf.write(f"    .input_len = UINT16_C({input_len}),\n")
+            cf.write(f"    .taps = UINT16_C({taps_count}),\n")
             cf.write(f"    .dc_gain = {profile.dc_gain:.9e}f,\n")
             cf.write(f"    .gain_ratio = {profile.gain_ratio:.9e}f,\n")
             cf.write(f"    .h_head_fft = fft_fir_head_{name_id},\n")
@@ -1153,12 +1165,12 @@ def write_coefficient_files(
             phase_len = poly.phase_len
             name_id = f"core1_poly_{spec.name}_{suffix}"
             cf.write(f"const CORE1_POLY_PROFILE {name_id} = {{\n")
-            cf.write(f"    .fs_out_hz = {int(spec.fs_out)},\n")
-            cf.write(f"    .passband_hz = {int(spec.f_pass)},\n")
-            cf.write(f"    .stopband_hz = {int(spec.f_stop)},\n")
-            cf.write(f"    .up_ratio = {spec.up_ratio},\n")
-            cf.write(f"    .taps = {taps_count},\n")
-            cf.write(f"    .phase_len = {phase_len},\n")
+            cf.write(f"    .fs_out_hz = UINT32_C({int(spec.fs_out)}),\n")
+            cf.write(f"    .passband_hz = UINT32_C({int(spec.f_pass)}),\n")
+            cf.write(f"    .stopband_hz = UINT32_C({int(spec.f_stop)}),\n")
+            cf.write(f"    .up_ratio = UINT16_C({spec.up_ratio}),\n")
+            cf.write(f"    .taps = UINT16_C({taps_count}),\n")
+            cf.write(f"    .phase_len = UINT16_C({phase_len}),\n")
             cf.write(f"    .dc_gain = {poly.dc_gain:.9e}f,\n")
             cf.write(f"    .gain_ratio = {poly.gain_ratio:.9e}f,\n")
             cf.write(f"    .even_taps = {name_id}_even,\n")

@@ -39,8 +39,8 @@ static struct repeating_timer timer0; // デジタルフィルタ演算を割り
 
 // Dynamic timer0 period + activity tracking for low-power idle
 static volatile uint32_t core0_timer_period_us = TIMER0_US;
-static volatile uint64_t last_audio_time_us = 0;
-static volatile uint64_t next_housekeeping_us = 0;
+static volatile uint64_t last_audio_time_us = UINT64_C(0);
+static volatile uint64_t next_housekeeping_us = UINT64_C(0);
 
 // ring buffer
 RINGBUFFER buffer_ep_Lch;
@@ -53,12 +53,12 @@ I2C_RINGBUFFER i2c_ringbuffer0;
 
 // Audio State
 AUDIO_STATE audio_state;
-uint32_t now_playing = 0;
-static uint32_t now_playing_old = 0;
+uint32_t now_playing = UINT32_C(0);
+static uint32_t now_playing_old = UINT32_C(0);
 static bool is_cleared_buffer = false;
 
 // I2C送信インターバル
-static volatile absolute_time_t time_start_i2c_transfer = 0;
+static volatile absolute_time_t time_start_i2c_transfer = UINT64_C(0);
 
 static bool core0_timer_callback(struct repeating_timer *t);
 
@@ -78,7 +78,7 @@ void restart_timer0(void) {
 // cancel and restart could leave timer0 registered twice and corrupt the
 // repeating-timer list.
 static void core0_timer_set_period(uint32_t period_us) {
-    if (period_us == 0 || period_us == core0_timer_period_us) {
+    if (period_us == UINT32_C(0) || period_us == core0_timer_period_us) {
         return;
     }
     uint32_t save = save_and_disable_interrupts();
@@ -104,7 +104,7 @@ static bool __not_in_flash_func(core0_timer_callback)(__unused struct repeating_
     // (500ms, identical to the original 2000 ticks * 250us) regardless of
     // the current dynamic timer period.
     uint64_t now_us = time_us_64();
-    if ((int64_t)(now_us - next_housekeeping_us) >= 0) {
+    if ((int64_t)(now_us - next_housekeeping_us) >= INT64_C(0)) {
         next_housekeeping_us = now_us + CORE0_HOUSEKEEPING_US;
         // パワーモード切り替え
         if ((gpio_get(POWER_MODE_SWITCH_PIN) || ALWAYS_HIGH_POWER) && (!ALWAYS_LOW_POWER)) {
@@ -149,7 +149,7 @@ static bool __not_in_flash_func(core0_timer_callback)(__unused struct repeating_
             clear_bq_filter_delay();
             // i2c_dma_stop_and_clear();
             renew_clock(is_high_power_mode);
-            now_playing = 0;
+            now_playing = UINT32_C(0);
             is_cleared_buffer = true;
         } else if (now_playing != now_playing_old) {
             is_cleared_buffer = false;
@@ -174,9 +174,9 @@ int main(void) {
 
     // 動作電圧とクロックを引き上げる
     vreg_set_voltage(V_CORE_HI);
-    sleep_ms(2);
+    sleep_ms(UINT32_C(2));
     set_sys_clock_khz(SYS_CLOCK_KHZ_44K, true);
-    sleep_us(1);
+    sleep_us(UINT64_C(1));
 
     stdout_uart_init();
 
@@ -196,7 +196,7 @@ int main(void) {
 
     // オーディオステータス初期化
     audio_state.freq = AUDIO_INITIAL_FREQ;
-    audio_state.bit_depth = 16;
+    audio_state.bit_depth = UINT32_C(16);
     audio_state.mute = false;
 
     // パワーモード切り替え用
@@ -215,7 +215,7 @@ int main(void) {
     // ESS DACを初期化
     if (USE_ESS_DAC) {
         ess_dac_initialize();
-        sleep_ms(10);
+        sleep_ms(UINT32_C(10));
     }
 
     // アップサンプリング処理用Timer割り込みをアタッチする
@@ -227,7 +227,7 @@ int main(void) {
     // Activate DAC
     if (USE_ESS_DAC) {
         ess_dac_activate();
-        sleep_ms(10);
+        sleep_ms(UINT32_C(10));
     }
 
     // ESS DAC SETUP
@@ -239,7 +239,7 @@ int main(void) {
     init_upsampling_filter();
 
     usb_sound_card_init();
-    sleep_ms(100);
+    sleep_ms(UINT32_C(100));
 
     // watchdog_enable(50, 1);
 
@@ -254,14 +254,14 @@ int main(void) {
         // no ESS I2C traffic.
 #if ENABLE_IDLE_DOWN_CLOCK
         if (idle_clock_down || is_high_power_mode) {
-            bool work_pending = (get_size_using(&buffer_ep_Lch) > 0)
-                                || (get_size_using(&buffer_ep_Rch) > 0)
-                                || (get_size_using(&buffer_upsr_data_Lch_0) > 0) || enable_output;
-            bool audio_recent =
-                ((int64_t)(time_us_64() - last_audio_time_us) < (int64_t)IDLE_DOWN_DELAY_US);
+            bool work_pending = (get_size_using(&buffer_ep_Lch) > INT32_C(0))
+                                || (get_size_using(&buffer_ep_Rch) > INT32_C(0))
+                                || (get_size_using(&buffer_upsr_data_Lch_0) > INT32_C(0))
+                                || enable_output;
+            bool audio_recent = ((int64_t)(time_us_64() - last_audio_time_us) < IDLE_DOWN_DELAY_US);
             bool want_down = is_high_power_mode && !work_pending && !audio_recent;
 #if USE_ESS_DAC
-            if (i2c_dma_is_busy() || (i2c_ringbuf_get_size_using(&i2c_ringbuffer0) > 0)) {
+            if (i2c_dma_is_busy() || (i2c_ringbuf_get_size_using(&i2c_ringbuffer0) > INT64_C(0))) {
                 want_down = false;
             }
 #endif
@@ -287,13 +287,13 @@ int main(void) {
         if (USE_ESS_DAC) {
             int64_t elapsed_us =
                 absolute_time_diff_us(time_start_i2c_transfer, get_absolute_time());
-            static int size_transfer = 0;
+            static int32_t size_transfer = INT32_C(0);
 
             if ((!i2c_dma_is_busy())
                 && (elapsed_us
-                    >= (int64_t)I2C_ESS_DAC_TRANSFER_INTERVAL_USEC * (size_transfer + 1))) {
+                    >= I2C_ESS_DAC_TRANSFER_INTERVAL_USEC * (size_transfer + INT32_C(1)))) {
                 int64_t size_using = i2c_ringbuf_get_size_using(&i2c_ringbuffer0);
-                if (size_using > 0) {
+                if (size_using > INT64_C(0)) {
                     I2C_RB_DATA buffer;
                     i2c_ringbuf_read(&buffer, &i2c_ringbuffer0);
                     i2c_write_dma(
@@ -310,7 +310,8 @@ int main(void) {
         }
 
 #if USE_ESS_DAC
-        bool ess_pending = (i2c_ringbuf_get_size_using(&i2c_ringbuffer0) > 0) || i2c_dma_is_busy();
+        bool ess_pending =
+            (i2c_ringbuf_get_size_using(&i2c_ringbuffer0) > INT64_C(0)) || i2c_dma_is_busy();
 #else
         bool ess_pending = false;
 #endif
@@ -321,7 +322,7 @@ int main(void) {
         // TIMER0_US). System/USB clocks keep running, so enumeration is preserved.
         // Track the last time audio data actually arrived (now_playing is
         // bumped by the USB audio packet handler).
-        static uint32_t now_playing_seen = 0;
+        static uint32_t now_playing_seen = UINT32_C(0);
         if (now_playing != now_playing_seen) {
             now_playing_seen = now_playing;
             last_audio_time_us = time_us_64();
@@ -331,15 +332,14 @@ int main(void) {
         //   playing (recent packets) -> CORE0_WFI_PLAY_US (250us)
         //   idle (no recent packets) -> CORE0_WFI_IDLE_US (1ms)
         if (ENABLE_LOW_POWER_IDLE_CORE0) {
-            bool playing =
-                ((int64_t)(time_us_64() - last_audio_time_us) < (int64_t)CORE0_PLAY_DETECT_US);
+            bool playing = ((int64_t)(time_us_64() - last_audio_time_us) < CORE0_PLAY_DETECT_US);
             core0_timer_set_period(playing ? CORE0_WFI_PLAY_US : CORE0_WFI_IDLE_US);
 
             if (!ess_pending) {
                 __wfi();
             }
         } else {
-            sleep_us(100);
+            sleep_us(UINT64_C(100));
         }
     }
 }

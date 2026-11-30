@@ -20,14 +20,14 @@
 
 static bool is_transferring_data;
 static i2c_hw_t *i2c_hw;
-static uint dma_ch;
+static uint32_t dma_ch;
 static dma_channel_config c_dma;
 static uint32_t i2c_tx_cmd_data[16];
 
 static void i2c_irq_handler(void);
 
 void i2c_dma_initialize(i2c_inst_t *i2c) {
-    dma_ch = (uint)dma_claim_unused_channel(true);
+    dma_ch = (uint32_t)dma_claim_unused_channel(true);
 
     c_dma = dma_channel_get_default_config(dma_ch);
     channel_config_set_transfer_data_size(&c_dma, DMA_SIZE_32);
@@ -44,10 +44,10 @@ void i2c_write_dma(
     i2c_inst_t *i2c,
     uint8_t addr_7bit,
     const uint8_t *data,
-    size_t len,
+    uint32_t len,
     bool nostop
 ) {
-    if (len == 0 || data == NULL) {
+    if (len == UINT32_C(0) || data == NULL) {
         return;
     }
 
@@ -65,7 +65,7 @@ void i2c_write_dma(
         i2c_hw->intr_mask |= I2C_IC_INTR_MASK_M_TX_ABRT_BITS; // TX_ABRT割り込みを有効化
         irq_set_exclusive_handler(I2C0_IRQ, i2c_irq_handler);
         irq_set_enabled(I2C0_IRQ, true);
-        irq_set_priority(I2C0_IRQ, 0);
+        irq_set_priority(I2C0_IRQ, UINT8_C(0));
     } else if (i2c == i2c1) {
         is_transferring_data = true;
         i2c_hw = i2c1_hw;
@@ -74,15 +74,15 @@ void i2c_write_dma(
         i2c_hw->intr_mask |= I2C_IC_INTR_MASK_M_TX_ABRT_BITS; // TX_ABRT割り込みを有効化
         irq_set_exclusive_handler(I2C1_IRQ, i2c_irq_handler);
         irq_set_enabled(I2C1_IRQ, true);
-        irq_set_priority(I2C1_IRQ, 0);
+        irq_set_priority(I2C1_IRQ, UINT8_C(0));
     } else {
         return; // 不正なI2Cを指定したらreturnする
     }
 
     // コマンドデータを作成
-    for (size_t byte_ctr = 0; byte_ctr < len; byte_ctr++) {
-        bool first = (byte_ctr == 0);
-        bool last = (byte_ctr == len - 1);
+    for (uint32_t byte_ctr = UINT32_C(0); byte_ctr < len; byte_ctr++) {
+        bool first = (byte_ctr == UINT32_C(0));
+        bool last = (byte_ctr == len - UINT32_C(1));
 
         i2c_tx_cmd_data[byte_ctr] =
             bool_to_bit(first && i2c->restart_on_next) << I2C_IC_DATA_CMD_RESTART_LSB
@@ -90,9 +90,9 @@ void i2c_write_dma(
     }
 
     // I2C無効化 → アドレス設定 → 有効化
-    i2c_hw->enable = 0;
+    i2c_hw->enable = UINT32_C(0);
     i2c_hw->tar = addr_7bit; // 7bitアドレス（左にシフトしない）
-    i2c_hw->enable = 1;
+    i2c_hw->enable = UINT32_C(1);
 
     // DMAで先頭〜(n-2)バイト送信
     dma_channel_configure(
@@ -130,17 +130,17 @@ static void i2c_irq_handler(void) {
 // ---------------------- ring buffer ----------------------
 int16_t initialize_i2c_ringbuffer(uint16_t size, I2C_RINGBUFFER *ringbuffer) {
     ringbuffer->size_buffer = size;
-    ringbuffer->write_point = 0;
-    ringbuffer->read_point = 0;
-    ringbuffer->size_using = 0;
+    ringbuffer->write_point = UINT16_C(0);
+    ringbuffer->read_point = UINT16_C(0);
+    ringbuffer->size_using = INT16_C(0);
     ringbuffer->buffer = (I2C_RB_DATA *)malloc(sizeof(I2C_RB_DATA) * size);
-    return 0;
+    return INT16_C(0);
 }
 
 void clear_i2c_ringbuffer(I2C_RINGBUFFER *ringbuffer) {
-    ringbuffer->write_point = 0;
-    ringbuffer->read_point = 0;
-    ringbuffer->size_using = 0;
+    ringbuffer->write_point = UINT16_C(0);
+    ringbuffer->read_point = UINT16_C(0);
+    ringbuffer->size_using = INT16_C(0);
 }
 
 bool i2c_ringbuf_is_full(I2C_RINGBUFFER *ringbuffer) {
@@ -165,37 +165,37 @@ uint32_t i2c_ringbuf_get_write_point(I2C_RINGBUFFER *ringbuffer) {
 
 int16_t i2c_ringbuf_write(I2C_RB_DATA *input, I2C_RINGBUFFER *ringbuffer) {
     if (ringbuffer->size_using == ringbuffer->size_buffer) {
-        return -1; // buffer is full
+        return -INT16_C(1); // buffer is full
     }
 
     memcpy(ringbuffer->buffer + ringbuffer->write_point, input, sizeof(I2C_RB_DATA));
     ringbuffer->write_point++;
     if (ringbuffer->write_point >= ringbuffer->size_buffer) {
-        ringbuffer->write_point = 0;
+        ringbuffer->write_point = UINT16_C(0);
     }
     ringbuffer->size_using++;
-    return 1;
+    return INT16_C(1);
 }
 
 int16_t i2c_ringbuf_read(I2C_RB_DATA *output, I2C_RINGBUFFER *ringbuffer) {
-    if (ringbuffer->size_using == 0) {
-        return -1; // buffer is empty
+    if (ringbuffer->size_using == INT16_C(0)) {
+        return -INT16_C(1); // buffer is empty
     }
 
     memcpy(output, ringbuffer->buffer + ringbuffer->read_point, sizeof(I2C_RB_DATA));
     ringbuffer->read_point++;
     if (ringbuffer->read_point >= ringbuffer->size_buffer) {
-        ringbuffer->read_point = 0;
+        ringbuffer->read_point = UINT16_C(0);
     }
     ringbuffer->size_using--;
-    return 1;
+    return INT16_C(1);
 }
 
 void i2c_ringbuf_set_data(
     i2c_inst_t *i2c,
     uint8_t addr_7bit,
     const uint8_t *data,
-    size_t len,
+    uint32_t len,
     bool nostop,
     I2C_RB_DATA *output
 ) {
@@ -211,7 +211,7 @@ void i2c_dma_stop_and_clear(void) {
     dma_channel_abort(dma_ch);
 
     // DMAステータスをリセット
-    dma_hw->ints1 = (1U << dma_ch);
+    dma_hw->ints1 = (UINT32_C(1) << dma_ch);
 
     is_transferring_data = false;
 }

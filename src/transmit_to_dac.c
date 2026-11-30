@@ -22,7 +22,9 @@
 #include "upsampling.h"
 
 #define SIZE_DMA_TX_BUF \
-    (49 * 2 * CORE0_UP_RATIO_MAX * CORE1_UP_RATIO_MAX * CORE1_PROCESS_US / 1000 + 256)
+    (UINT32_C(49) * UINT32_C(2) * CORE0_UP_RATIO_MAX * CORE1_UP_RATIO_MAX * CORE1_PROCESS_US \
+            / UINT32_C(1000) \
+        + UINT32_C(256))
 
 // DMA転送バッファはダブルバッファとして使うので2で十分
 #define SIZE_DMA_TX_BUF_STACK (DEPTH_DMA_TX_BUFFER)
@@ -41,11 +43,11 @@ typedef struct {
 } DMA_TX_STRUCTURE;
 
 static pio_hw_t *const pio = pio0;
-static const uint sm = 0;
+static const uint32_t sm = UINT32_C(0);
 static pio_sm_config sm_config;
-static uint offset;
+static uint32_t offset;
 
-#define DMA_TX_CHAIN_CHANNELS (2)
+#define DMA_TX_CHAIN_CHANNELS (INT32_C(2))
 
 typedef enum {
     DMA_CH_STATE_IDLE = 0,
@@ -53,7 +55,7 @@ typedef enum {
     DMA_CH_STATE_RUNNING,
 } dma_ch_state_t;
 
-static volatile uint dma_ch[DMA_TX_CHAIN_CHANNELS];
+static volatile uint32_t dma_ch[DMA_TX_CHAIN_CHANNELS];
 static dma_channel_config c_dma[DMA_TX_CHAIN_CHANNELS];
 static volatile uint8_t dma_ch_state[DMA_TX_CHAIN_CHANNELS];
 static DMA_TX_STRUCTURE dma_tx;
@@ -62,14 +64,14 @@ volatile bool enable_output = false;
 volatile absolute_time_t time_start_output;
 
 static inline void clear_dma_ch_state(void) {
-    for (int i = 0; i < DMA_TX_CHAIN_CHANNELS; i++) {
+    for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
         dma_ch_state[i] = DMA_CH_STATE_IDLE;
     }
 }
 
 static inline uint32_t dma_tx_active_count(void) {
-    uint32_t count = 0;
-    for (int i = 0; i < DMA_TX_CHAIN_CHANNELS; i++) {
+    uint32_t count = UINT32_C(0);
+    for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
         if (dma_ch_state[i] != DMA_CH_STATE_IDLE) {
             count++;
         }
@@ -78,7 +80,7 @@ static inline uint32_t dma_tx_active_count(void) {
 }
 
 static inline bool dma_tx_any_running(void) {
-    for (int i = 0; i < DMA_TX_CHAIN_CHANNELS; i++) {
+    for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
         if (dma_ch_state[i] == DMA_CH_STATE_RUNNING) {
             return true;
         }
@@ -87,7 +89,7 @@ static inline bool dma_tx_any_running(void) {
 }
 
 static void __not_in_flash_func(dma_tx_chain_service)(void) {
-    for (int i = 0; i < DMA_TX_CHAIN_CHANNELS; i++) {
+    for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
         bool busy = dma_channel_is_busy(dma_ch[i]);
         if (dma_ch_state[i] == DMA_CH_STATE_ARMED) {
             if (busy) {
@@ -95,7 +97,7 @@ static void __not_in_flash_func(dma_tx_chain_service)(void) {
             }
         } else if (dma_ch_state[i] == DMA_CH_STATE_RUNNING && !busy) {
             dma_ch_state[i] = DMA_CH_STATE_IDLE;
-            if (dma_tx.using > 0) {
+            if (dma_tx.using > UINT32_C(0)) {
                 dma_tx.using--;
             }
         }
@@ -103,19 +105,19 @@ static void __not_in_flash_func(dma_tx_chain_service)(void) {
 
     uint32_t active = dma_tx_active_count();
     int32_t unassigned = (int32_t)dma_tx.using - (int32_t)active;
-    if (unassigned < 0) {
-        unassigned = 0;
+    if (unassigned < INT32_C(0)) {
+        unassigned = INT32_C(0);
     }
 
-    while (unassigned > 0) {
-        int idle_idx = -1;
-        for (int i = 0; i < DMA_TX_CHAIN_CHANNELS; i++) {
+    while (unassigned > INT32_C(0)) {
+        int32_t idle_idx = -INT32_C(1);
+        for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
             if (dma_ch_state[i] == DMA_CH_STATE_IDLE) {
                 idle_idx = i;
                 break;
             }
         }
-        if (idle_idx < 0) {
+        if (idle_idx < INT32_C(0)) {
             break;
         }
 
@@ -124,7 +126,7 @@ static void __not_in_flash_func(dma_tx_chain_service)(void) {
         dma_channel_set_trans_count(dma_ch[idle_idx], dma_tx.data[rp].tx_size, false);
         dma_tx.rp++;
         if (dma_tx.rp >= DEPTH_DMA_TX_BUFFER) {
-            dma_tx.rp = 0;
+            dma_tx.rp = UINT32_C(0);
         }
         dma_ch_state[idle_idx] = DMA_CH_STATE_ARMED;
         active++;
@@ -132,17 +134,17 @@ static void __not_in_flash_func(dma_tx_chain_service)(void) {
     }
 
     if (!dma_tx_any_running()) {
-        int armed_count = 0;
-        int start_idx = -1;
-        for (int i = 0; i < DMA_TX_CHAIN_CHANNELS; i++) {
+        int32_t armed_count = INT32_C(0);
+        int32_t start_idx = -INT32_C(1);
+        for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
             if (dma_ch_state[i] == DMA_CH_STATE_ARMED) {
                 armed_count++;
-                if (start_idx < 0) {
+                if (start_idx < INT32_C(0)) {
                     start_idx = i;
                 }
             }
         }
-        if (armed_count >= 2 && start_idx >= 0) {
+        if (armed_count >= INT32_C(2) && start_idx >= INT32_C(0)) {
             dma_channel_start(dma_ch[start_idx]);
             dma_ch_state[start_idx] = DMA_CH_STATE_RUNNING;
         }
@@ -157,13 +159,13 @@ void init_i2s_interface(void) {
     if (I2S_SLEWRATE_FAST_ENABLE) {
         gpio_set_slew_rate(I2S_DATA_PIN, GPIO_SLEW_RATE_FAST);
         gpio_set_slew_rate(I2S_SIDESET_BASE, GPIO_SLEW_RATE_FAST);
-        gpio_set_slew_rate(I2S_SIDESET_BASE + 1, GPIO_SLEW_RATE_FAST);
+        gpio_set_slew_rate(I2S_SIDESET_BASE + UINT32_C(1), GPIO_SLEW_RATE_FAST);
     }
 
     if (I2S_STRENGTH_REINFORCE_ENABLE) {
         gpio_set_drive_strength(I2S_DATA_PIN, GPIO_DRIVE_STRENGTH_12MA);
         gpio_set_drive_strength(I2S_SIDESET_BASE, GPIO_DRIVE_STRENGTH_12MA);
-        gpio_set_drive_strength(I2S_SIDESET_BASE + 1, GPIO_DRIVE_STRENGTH_12MA);
+        gpio_set_drive_strength(I2S_SIDESET_BASE + UINT32_C(1), GPIO_DRIVE_STRENGTH_12MA);
     }
 
     // PIO I2Sの初期化
@@ -192,8 +194,8 @@ void init_i2s_interface(void) {
     reset_i2s_freq();
 
     // DMA setup (chained, no IRQ)
-    dma_ch[0] = (uint)dma_claim_unused_channel(true);
-    dma_ch[1] = (uint)dma_claim_unused_channel(true);
+    dma_ch[0] = (uint32_t)dma_claim_unused_channel(true);
+    dma_ch[1] = (uint32_t)dma_claim_unused_channel(true);
 
     c_dma[0] = dma_channel_get_default_config(dma_ch[0]);
     channel_config_set_transfer_data_size(&c_dma[0], DMA_SIZE_32);
@@ -211,15 +213,29 @@ void init_i2s_interface(void) {
     dma_channel_set_irq0_enabled(dma_ch[0], false);
     dma_channel_set_irq0_enabled(dma_ch[1], false);
 
-    dma_channel_configure(dma_ch[0], &c_dma[0], &pio->txf[sm], dma_tx.data[0].tx_buf, 0, false);
-    dma_channel_configure(dma_ch[1], &c_dma[1], &pio->txf[sm], dma_tx.data[0].tx_buf, 0, false);
+    dma_channel_configure(
+        dma_ch[0],
+        &c_dma[0],
+        &pio->txf[sm],
+        dma_tx.data[0].tx_buf,
+        UINT32_C(0),
+        false
+    );
+    dma_channel_configure(
+        dma_ch[1],
+        &c_dma[1],
+        &pio->txf[sm],
+        dma_tx.data[0].tx_buf,
+        UINT32_C(0),
+        false
+    );
 }
 
 // アップサンプリングに使用するメモリを静的確保
-static float from_core0_Lch[SIZE_DMA_TX_BUF / CORE1_UP_RATIO_MAX / 2];
-static float from_core0_Rch[SIZE_DMA_TX_BUF / CORE1_UP_RATIO_MAX / 2];
-static float upsr_core1_Lch[SIZE_DMA_TX_BUF / 2];
-static float upsr_core1_Rch[SIZE_DMA_TX_BUF / 2];
+static float from_core0_Lch[SIZE_DMA_TX_BUF / CORE1_UP_RATIO_MAX / UINT32_C(2)];
+static float from_core0_Rch[SIZE_DMA_TX_BUF / CORE1_UP_RATIO_MAX / UINT32_C(2)];
+static float upsr_core1_Lch[SIZE_DMA_TX_BUF / UINT32_C(2)];
+static float upsr_core1_Rch[SIZE_DMA_TX_BUF / UINT32_C(2)];
 
 // 転送用バッファを静的確保
 
@@ -235,7 +251,7 @@ void __not_in_flash_func(dma_tx_start)(void) {
     }
 
     // 入ってくるデータが枯渇したうえで、DMA送信バッファ内のすべてのデータを送信完了したら出力停止
-    else if ((length <= 0) && (dma_tx.using == 0)) {
+    else if ((length <= INT32_C(0)) && (dma_tx.using == UINT32_C(0))) {
         enable_output = false;
     }
 
@@ -253,7 +269,7 @@ void __not_in_flash_func(dma_tx_start)(void) {
 
     if (enable_output) {
         // 入ってくるデータが枯渇した、またはDMA送信バッファに規定量以上データが蓄積されているときはデータ送信処理をしない
-        if ((length > 0) && (dma_tx.using < SIZE_DMA_TX_BUF_STACK)) {
+        if ((length > INT32_C(0)) && (dma_tx.using < SIZE_DMA_TX_BUF_STACK)) {
             uint32_t core1_block_len = upsampling_core1_get_block_len();
             int32_t max_in_len = (int32_t)(sizeof(from_core0_Lch) / sizeof(from_core0_Lch[0]));
             int32_t transmit_ref_size =
@@ -262,7 +278,7 @@ void __not_in_flash_func(dma_tx_start)(void) {
             if (transmit_ref_size > max_in_len) {
                 transmit_ref_size = max_in_len;
             }
-            if (core1_block_len > 0 && transmit_ref_size < (int32_t)core1_block_len) {
+            if (core1_block_len > UINT32_C(0) && transmit_ref_size < (int32_t)core1_block_len) {
                 transmit_ref_size = (int32_t)core1_block_len;
             }
 
@@ -270,14 +286,14 @@ void __not_in_flash_func(dma_tx_start)(void) {
                 int32_t avail_len_L = get_size_using(&buffer_upsr_data_Lch_0);
                 int32_t avail_len_R = get_size_using(&buffer_upsr_data_Rch_0);
                 int32_t avail_len = (avail_len_L < avail_len_R) ? avail_len_L : avail_len_R;
-                if (avail_len <= 0) {
+                if (avail_len <= INT32_C(0)) {
                     break;
                 }
 
-                int32_t chunk_len = saturation_i32(avail_len, transmit_ref_size, 0);
-                if (core1_block_len > 0) {
+                int32_t chunk_len = saturation_i32(avail_len, transmit_ref_size, INT32_C(0));
+                if (core1_block_len > UINT32_C(0)) {
                     chunk_len = (chunk_len / (int32_t)core1_block_len) * (int32_t)core1_block_len;
-                    if (chunk_len <= 0) {
+                    if (chunk_len <= INT32_C(0)) {
                         break;
                     }
                 }
@@ -287,7 +303,7 @@ void __not_in_flash_func(dma_tx_start)(void) {
                         (uint32_t)chunk_len,
                         &buffer_upsr_data_Lch_0
                     )
-                    < 0) {
+                    < INT64_C(0)) {
                     break;
                 }
                 if (ringbuf_read_array_spinlock(
@@ -295,7 +311,7 @@ void __not_in_flash_func(dma_tx_start)(void) {
                         (uint32_t)chunk_len,
                         &buffer_upsr_data_Rch_0
                     )
-                    < 0) {
+                    < INT64_C(0)) {
                     break;
                 }
 
@@ -307,14 +323,14 @@ void __not_in_flash_func(dma_tx_start)(void) {
                     upsr_core1_Rch,
                     (uint32_t)chunk_len
                 );
-                if (out_len <= 0) {
+                if (out_len <= INT32_C(0)) {
                     break;
                 }
 
                 uint32_t wp = dma_tx.wp;
                 int32_t *tx_buf = (int32_t *)dma_tx.data[wp].tx_buf;
-                uint32_t count = 0;
-                for (int32_t i = 0; i < out_len; i++) {
+                uint32_t count = UINT32_C(0);
+                for (int32_t i = INT32_C(0); i < out_len; i++) {
                     tx_buf[count++] = (int32_t)upsr_core1_Lch[i];
                     tx_buf[count++] = (int32_t)upsr_core1_Rch[i];
                 }
@@ -323,7 +339,7 @@ void __not_in_flash_func(dma_tx_start)(void) {
                 dma_tx.data[wp].tx_size = count;
                 dma_tx.wp++;
                 if (dma_tx.wp >= DEPTH_DMA_TX_BUFFER) {
-                    dma_tx.wp = 0;
+                    dma_tx.wp = UINT32_C(0);
                 }
                 dma_tx.using++;
                 restore_interrupts(save);
@@ -349,7 +365,7 @@ void __not_in_flash_func(dma_tx_start)(void) {
 // Output is fully stopped (no frame enabled and nothing queued in DMA).
 // Core1 uses this to decide when it is safe to enter WFI.
 bool dma_tx_is_quiesced(void) {
-    return (!enable_output) && (dma_tx.using == 0);
+    return (!enable_output) && (dma_tx.using == UINT32_C(0));
 }
 
 // Playback is running but this iteration has nothing to submit (TX ring full).
@@ -362,15 +378,15 @@ bool dma_tx_no_submit_pending(void) {
 
 void dma_stop_and_clear(void) {
     // DMAを強制停止
-    for (int i = 0; i < DMA_TX_CHAIN_CHANNELS; i++) {
+    for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
         dma_channel_abort(dma_ch[i]);
     }
 
     // DMAステータスをリセット
-    dma_hw->ints0 = (1U << dma_ch[0]) | (1U << dma_ch[1]);
+    dma_hw->ints0 = (UINT32_C(1) << dma_ch[0]) | (UINT32_C(1) << dma_ch[1]);
 
     // FIFOバッファをクリア
-    pio_sm_clear_fifos(pio0, 0);
+    pio_sm_clear_fifos(pio0, UINT32_C(0));
 
     // Clear control state only.
     // NOTE: previously this did memset(&dma_tx, 0, sizeof(DMA_TX_STRUCTURE)),
@@ -379,12 +395,12 @@ void dma_stop_and_clear(void) {
     // wasteful and the reason an earlier "call once" optimization broke
     // playback restart. The buffers do not need zeroing: valid data is only
     // read via tx_size, which is reset to 0 below.
-    dma_tx.wp = 0;
-    dma_tx.rp = 0;
-    dma_tx.using = 0;
-    dma_tx.prev_write_length = 0;
-    for (int i = 0; i < DEPTH_DMA_TX_BUFFER; i++) {
-        dma_tx.data[i].tx_size = 0;
+    dma_tx.wp = UINT32_C(0);
+    dma_tx.rp = UINT32_C(0);
+    dma_tx.using = UINT32_C(0);
+    dma_tx.prev_write_length = UINT32_C(0);
+    for (uint32_t i = UINT32_C(0); i < DEPTH_DMA_TX_BUFFER; i++) {
+        dma_tx.data[i].tx_size = UINT32_C(0);
     }
     clear_dma_ch_state();
 }

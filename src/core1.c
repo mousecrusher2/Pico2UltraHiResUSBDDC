@@ -37,13 +37,13 @@
 //   - playing but nothing to submit (TX ring full): CORE1_WFI_PLAY_US (250us)
 //     (DMA completion is polled, not IRQ-driven, so we must keep waking
 //      promptly to re-arm DMA; 250us is far below one 2ms chunk => safe)
-#define CORE1_WAKE_ALARM (2U)
+#define CORE1_WAKE_ALARM (UINT32_C(2))
 static alarm_pool_t *core1_wake_pool = NULL;
 
 // One-shot wake callback: does nothing but generate the Core1 TIMER_IRQ_2
 // event that releases __wfi(). Returning 0 => alarm does not repeat.
 static int64_t core1_wake_callback(__unused alarm_id_t id, __unused void *user_data) {
-    return 0;
+    return INT64_C(0);
 }
 
 _Noreturn void core1_main(void) {
@@ -51,7 +51,7 @@ _Noreturn void core1_main(void) {
     init_i2s_interface();
 
     if (ENABLE_LOW_POWER_IDLE_CORE1) {
-        core1_wake_pool = alarm_pool_create(CORE1_WAKE_ALARM, 1);
+        core1_wake_pool = alarm_pool_create(CORE1_WAKE_ALARM, UINT32_C(1));
     }
 
     while (true) {
@@ -83,10 +83,10 @@ _Noreturn void core1_main(void) {
                 );
                 __wfi();
             } else {
-                sleep_us(5);
+                sleep_us(UINT64_C(5));
             }
         } else {
-            sleep_us(5);
+            sleep_us(UINT64_C(5));
         }
     }
 }

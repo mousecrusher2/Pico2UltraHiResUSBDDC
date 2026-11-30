@@ -12,8 +12,8 @@
 
 #include <pico/stdlib.h>
 
-static uint8_t gpio_assignment[4] = {0};
-static volatile uint32_t offtime = 10;
+static uint8_t gpio_assignment[4] = {UINT8_C(0)};
+static volatile uint32_t offtime = UINT32_C(10);
 
 void gpio_out_set_offtime(uint32_t offtime_) {
     offtime = offtime_;
@@ -25,7 +25,7 @@ void initialize_gpio_debugging(uint8_t gpio0, uint8_t gpio1, uint8_t gpio2, uint
     gpio_assignment[2] = gpio2;
     gpio_assignment[3] = gpio3;
 
-    for (uint8_t i = 0; i < 4; i++) {
+    for (uint8_t i = UINT8_C(0); i < UINT8_C(4); i++) {
         gpio_init(gpio_assignment[i]);
         gpio_set_dir(gpio_assignment[i], true);
     }
@@ -58,7 +58,7 @@ void uint8_to_single_gpio(uint8_t gpio, uint8_t in_value) {
         gpio_offtime();
         in_buf--;
     }
-    sleep_us(1);
+    sleep_us(UINT64_C(1));
 }
 
 void uint16_to_gpio(uint16_t in_value) {
@@ -94,7 +94,7 @@ void uint16_to_gpio(uint16_t in_value) {
 
 void uint8_to_gpio(uint8_t in_value) {
     value2gpio outvalue;
-    outvalue.vUINT16_T = in_value & 0xFF;
+    outvalue.vUINT16_T = in_value & UINT8_C(0xFF);
 
     gpio_put(gpio_assignment[0], false);
     gpio_put(gpio_assignment[1], false);

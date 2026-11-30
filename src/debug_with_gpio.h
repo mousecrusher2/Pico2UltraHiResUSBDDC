@@ -11,10 +11,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define GPIO_FOR_DEBUG_0 (2)
-#define GPIO_FOR_DEBUG_1 (3)
-#define GPIO_FOR_DEBUG_2 (4)
-#define GPIO_FOR_DEBUG_3 (5)
+#define GPIO_FOR_DEBUG_0 (UINT8_C(2))
+#define GPIO_FOR_DEBUG_1 (UINT8_C(3))
+#define GPIO_FOR_DEBUG_2 (UINT8_C(4))
+#define GPIO_FOR_DEBUG_3 (UINT8_C(5))
 
 typedef union value2gpio {
     int16_t vINT16_T;
