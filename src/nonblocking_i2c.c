@@ -18,11 +18,13 @@
 #include <hardware/irq.h>
 #include <pico.h>
 
+#include "common.h"
+
 static bool is_transferring_data;
 static i2c_hw_t *i2c_hw;
 static uint32_t dma_ch;
 static dma_channel_config c_dma;
-static uint32_t i2c_tx_cmd_data[16];
+static uint32_t i2c_tx_cmd_data[SIZE_I2C_TRANSFER_MAX];
 
 static void i2c_irq_handler(void);
 
@@ -47,7 +49,7 @@ void i2c_write_dma(
     uint32_t len,
     bool nostop
 ) {
-    if (len == UINT32_C(0) || data == NULL) {
+    if (len == UINT32_C(0) || len > SIZE_I2C_TRANSFER_MAX || data == NULL) {
         return;
     }
 
@@ -199,6 +201,10 @@ void i2c_ringbuf_set_data(
     bool nostop,
     I2C_RB_DATA *output
 ) {
+    if (len > SIZE_I2C_TRANSFER_MAX) {
+        len = UINT32_C(0); // 長さ0のデータは送信されない
+    }
+
     output->i2c = i2c;
     output->addr_7bit = addr_7bit;
     memcpy(output->data, data, len * sizeof(uint8_t));
