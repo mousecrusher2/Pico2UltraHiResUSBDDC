@@ -8,12 +8,11 @@
 #ifndef _COMMON_H_
 #define _COMMON_H_
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "pico/stdlib.h"
-#include "ringbuffer.h"
+#include <stdbool.h>
+#include <stdint.h>
+
 #include "ess_specific.h"
+#include "ringbuffer.h"
 
 #define CORE1_FIR_MODE_HALF_BAND (0)
 #define CORE1_FIR_MODE_POLYPHASE (1)
@@ -204,6 +203,7 @@ typedef struct
 	bool mute;
 } AUDIO_STATE;
 
+// main.c
 extern RINGBUFFER buffer_ep_Lch;
 extern RINGBUFFER buffer_ep_Rch;
 extern RINGBUFFER buffer_upsr_data_Lch_0;
@@ -211,18 +211,16 @@ extern RINGBUFFER buffer_upsr_data_Rch_0;
 
 extern AUDIO_STATE audio_state;
 extern volatile bool is_high_power_mode;
-extern volatile bool idle_clock_down; // HIGH_POWER but running at LP settings while idle
 extern uint32_t now_playing;
-extern uint16_t length_remain_to_I2S_FIFO;
 
-extern uint32_t calc_pwm_period_us(float period_us, uint16_t prescale);
-extern void setup_I2C(void);
-extern void volume_control(void);
+void cancel_timer0(void);
+void restart_timer0(void);
 
-extern void renew_clock(bool is_high_power);
-extern void renew_clock_idle_down(bool enter);
-extern void cancel_timer0(void);
-extern void restart_timer0(void);
+// general_func.c
+void setup_I2C(void);
+void volume_control(void);
+void renew_clock(bool is_high_power);
+void renew_clock_idle_down(bool enter);
 
 static inline int32_t saturation_i32(int32_t in, int32_t max, int32_t min)
 {

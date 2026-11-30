@@ -8,7 +8,8 @@
 #ifndef _DEBUG_WITH_GPIO_H_
 #define _DEBUG_WITH_GPIO_H_
 
-#include "pico/stdlib.h"
+#include <stdbool.h>
+#include <stdint.h>
 
 #define GPIO_FOR_DEBUG_0 (2)
 #define GPIO_FOR_DEBUG_1 (3)
@@ -40,10 +41,11 @@ typedef union value2gpio
     } gpio;
 } value2gpio;
 
-extern void initialize_gpio_debugging(uint8_t gpio0, uint8_t gpio1, uint8_t gpio2, uint8_t gpio3);
-extern void gpio_toggle(uint8_t gpio);
-extern void uint8_to_single_gpio(uint8_t gpio, uint8_t in_value);
-extern void uint16_to_gpio(int16_t in_value);
-extern void uint8_to_gpio(uint8_t in_value);
+void gpio_out_set_offtime(uint32_t offtime_);
+void initialize_gpio_debugging(uint8_t gpio0, uint8_t gpio1, uint8_t gpio2, uint8_t gpio3);
+void gpio_toggle(uint8_t gpio);
+void uint8_to_single_gpio(uint8_t gpio, uint8_t in_value);
+void uint16_to_gpio(int16_t in_value);
+void uint8_to_gpio(uint8_t in_value);
 
 #endif

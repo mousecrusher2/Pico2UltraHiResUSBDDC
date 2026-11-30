@@ -5,12 +5,41 @@
 * https://opensource.org/licenses/mit-license.php
 */
 
-#include <string.h>
 #include "transmit_to_dac.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "pico/stdlib.h"
 #include "hardware/dma.h"
-#include "hardware/pwm.h"
+#include "hardware/pio.h"
+#include "hardware/sync.h"
+
+#include "common.h"
 #include "i2s_pio_interface.h"
+#include "ringbuffer.h"
 #include "upsampling.h"
+
+#define SIZE_DMA_TX_BUF (49 * 2 * CORE0_UP_RATIO_MAX * CORE1_UP_RATIO_MAX * CORE1_PROCESS_US / 1000 + 256)
+
+// DMA転送バッファはダブルバッファとして使うので2で十分
+#define SIZE_DMA_TX_BUF_STACK (DEPTH_DMA_TX_BUFFER)
+
+typedef struct
+{
+    uint32_t tx_buf[SIZE_DMA_TX_BUF];
+    uint32_t tx_size;
+} DMA_TX_DATA;
+
+typedef struct
+{
+    DMA_TX_DATA data[DEPTH_DMA_TX_BUFFER];
+    volatile uint32_t wp;
+    volatile uint32_t rp;
+    volatile uint32_t using;
+    volatile uint32_t prev_write_length;
+} DMA_TX_STRUCTURE;
 
 static const PIO pio = pio0;
 static const uint sm = 0;
@@ -29,23 +58,10 @@ typedef enum
 static volatile int dma_ch[DMA_TX_CHAIN_CHANNELS];
 static dma_channel_config c_dma[DMA_TX_CHAIN_CHANNELS];
 static volatile uint8_t dma_ch_state[DMA_TX_CHAIN_CHANNELS];
-DMA_TX_STRUCTURE dma_tx;
+static DMA_TX_STRUCTURE dma_tx;
 
 volatile bool enable_output = false;
-
-// PWM
-static uint16_t pwm_slice;
-
-void __not_in_flash_func(dma_tx_start)(void);
-static inline uint32_t dma_tx_active_count(void);
-static inline bool dma_tx_any_running(void);
-static void __not_in_flash_func(dma_tx_chain_service)(void);
-
-bool calc_pwm_clkdiv_and_wrap_us(float target_period_us, uint16_t *wrap_out, float *clkdiv_out);
-void set_pwm_isr_1(float period_us);
-void set_period_pwm_us(float period_us);
-void pwm_i2s_streaming_rate_change(void);
-void __not_in_flash_func(pwm_wrap_handler)(void);
+volatile absolute_time_t time_start_output;
 
 static inline uint32_t dma_tx_active_count(void)
 {
@@ -199,12 +215,6 @@ void init_i2s_interface(void)
                           &pio->txf[sm], dma_tx.data[0].tx_buf, 0, false);
 }
 
-// I2S送信タイミング通知を行う
-void __not_in_flash_func(pwm_wrap_handler)(void)
-{
-    pwm_clear_irq(pwm_slice); // PWM割り込みフラグをクリア
-}
-
 // アップサンプリングに使用するメモリを静的確保
 static float from_core0_Lch[SIZE_DMA_TX_BUF / CORE1_UP_RATIO_MAX / 2];
 static float from_core0_Rch[SIZE_DMA_TX_BUF / CORE1_UP_RATIO_MAX / 2];
@@ -216,7 +226,6 @@ static float upsr_core1_Rch[SIZE_DMA_TX_BUF / 2];
 
 // 出力状態バッファ
 static volatile bool enable_output_prev = false;
-extern volatile absolute_time_t time_start_output;
 
 void __not_in_flash_func(dma_tx_start)(void)
 {

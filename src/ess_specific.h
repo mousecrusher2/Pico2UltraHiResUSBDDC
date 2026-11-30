@@ -8,7 +8,7 @@
 #ifndef _ESS_SPECIFIC_H_
 #define _ESS_SPECIFIC_H_
 
-#include "stdbool.h"
+#include <stdbool.h>
 
 // ESS DAC Kind
 #define ESS_DAC_NONE 0
@@ -26,13 +26,13 @@
 #define ADDR0_ES9039PRO 0x90
 #define ADDR1_ES9039PRO 0x92
 
-extern void ess_dac_i2c_setup(void);
-extern void ess_dac_initialize(void);
-extern void ess_dac_activate(void);
+void ess_dac_i2c_setup(void);
+void ess_dac_initialize(void);
+void ess_dac_activate(void);
 
-extern void ess_dac_volume(void);
-extern bool get_ess_dac_mute(void);
-extern void ess_dac_mute(void);
-extern void ess_dac_unmute(void);
+void ess_dac_volume(void);
+bool get_ess_dac_mute(void);
+void ess_dac_mute(void);
+void ess_dac_unmute(void);
 
 #endif

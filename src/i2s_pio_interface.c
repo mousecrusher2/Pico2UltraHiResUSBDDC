@@ -6,7 +6,12 @@
 */
 
 #include "i2s_pio_interface.h"
+
+#include "hardware/clocks.h"
+#include "hardware/pio.h"
+
 #include "common.h"
+#include "i2s.pio.h"
 
 // PIO
 

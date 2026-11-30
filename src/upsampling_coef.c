@@ -5,8 +5,9 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#include <stdlib.h>
-#include "pico/stdlib.h"
+#include "upsampling.h"
+
+#include <stdint.h>
 
 // BQ-IIR 2x filter0  44.1k/48k to 88.2k/96k
 const float coef_bq_filter_2x_0[][6] =
@@ -28,7 +29,6 @@ const float coef_bq_filter_2x_0[][6] =
      {1.0, 0.3324525252995839, 0.9999999999999998, 1.0, 0.04459274451885918, 0.8671541699927742},
      {1.0, 0.31473414190031973, 1.0, 1.0, 0.03330861973033162, 0.9538323315084795}};
 
-const uint32_t size_coef_bqfilter_2x_0 = sizeof(coef_bq_filter_2x_0) / sizeof(float);
 
 // BQ-IIR 2x filter1  88.2k/96k to 176.4k/192k
 const float coef_bq_filter_2x_1[][6] =
@@ -39,7 +39,6 @@ const float coef_bq_filter_2x_1[][6] =
      {1.0, 0.435219131085549, 1.0000000000000002, 1.0, -1.3176810631063525, 0.8149742025551101}};
 ;
 
-const uint32_t size_coef_bqfilter_2x_1 = sizeof(coef_bq_filter_2x_1) / sizeof(float);
 
 // BQ-IIR 2x filter2  176.4k/192k to 352.8k/384k
 const float coef_bq_filter_2x_2[][6] =
@@ -49,7 +48,6 @@ const float coef_bq_filter_2x_2[][6] =
      {1.0, 1.0, 0.0, 1.0, -1.5183484391601814, 0.6662781917805557},
      {1.0, -0.40887627201155946, 0.9999999999999998, 1.0, -1.7080818201525751, 0.8717605694910187}};
 
-const uint32_t size_coef_bqfilter_2x_2 = sizeof(coef_bq_filter_2x_2) / sizeof(float);
 
 // BQ-IIR 2x filter3  352.8k/384k to 705.6k/768k
 const float coef_bq_filter_2x_3[][6] =
@@ -59,7 +57,6 @@ const float coef_bq_filter_2x_3[][6] =
      {1.0, -0.391087428391981, 0.9999999999999996, 1.0, -1.807700614781172, 0.8415480784708957},
      {1.0, -0.5846567484309939, 1.0, 1.0, -1.9069917283698017, 0.9425850204671489}};
 
-const uint32_t size_coef_bqfilter_2x_3 = sizeof(coef_bq_filter_2x_3) / sizeof(float);
 
 // BQ-IIR 4x filter0  352.8k/384k to 1411.2k/1536k
 const float coef_bq_filter_4x_0[][6] =
@@ -67,7 +64,6 @@ const float coef_bq_filter_4x_0[][6] =
      {1.0, -0.8717934351807886, 1.0, 1.0, -1.84871679612354, 0.8594503158324095},
      {1.0, -1.3043326329001699, 1.0000000000000002, 1.0, -1.9353227815837257, 0.94648768126873}};
 
-const uint32_t size_coef_bq_filter_4x_0 = sizeof(coef_bq_filter_4x_0) / sizeof(float);
 
 // FIR 4x filter0  44.1k/48k to 176.4k/192k
 const float coef_fir_filter_4x_0[] =

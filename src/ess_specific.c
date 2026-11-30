@@ -6,13 +6,18 @@
  */
 
 #include "ess_specific.h"
+
+#include <math.h>
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "pico/stdlib.h"
 #include "hardware/i2c.h"
+
 #include "common.h"
-#include "stdbool.h"
 #include "nonblocking_i2c.h"
 
 static bool is_ess_dac_mute = false;
-extern I2C_RINGBUFFER i2c_ringbuffer0;
 
 void ess_dac_i2c_setup(void)
 {

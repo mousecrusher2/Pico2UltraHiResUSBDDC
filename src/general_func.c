@@ -5,15 +5,22 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#include <math.h>
 #include "common.h"
-#include "hardware/vreg.h"
+
+#include <math.h>
+#include <stdbool.h>
+
+#include "pico/stdlib.h"
 #include "hardware/clocks.h"
 #include "hardware/i2c.h"
-#include "transmit_to_dac.h"
-#include "nonblocking_i2c.h"
+#include "hardware/timer.h"
+#include "hardware/vreg.h"
 
-void renew_cpu_clock(bool is_high_power)
+#include "ess_specific.h"
+#include "nonblocking_i2c.h"
+#include "transmit_to_dac.h"
+
+static void renew_cpu_clock(bool is_high_power)
 {
 	// CPUクロックを再設定
 	switch (audio_state.freq)

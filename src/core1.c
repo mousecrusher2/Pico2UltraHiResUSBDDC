@@ -5,23 +5,16 @@
 * https://opensource.org/licenses/mit-license.php
 */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include "core1.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
 #include "pico/stdlib.h"
-#include "pico/multicore.h"
-#include "hardware/clocks.h"
-#include "hardware/vreg.h"
-#include "hardware/irq.h"
-#include "hardware/watchdog.h"
 #include "hardware/sync.h"
-#include "pico/multicore.h"
-#include "pico/time.h"
+
 #include "common.h"
 #include "transmit_to_dac.h"
-#include "upsampling.h"
-#include "ringbuffer.h"
-#include "debug_with_gpio.h"
 
 // Core1 wake-up alarm pool.
 //
@@ -54,7 +47,7 @@ static int64_t core1_wake_callback(__unused alarm_id_t id, __unused void *user_d
 	return 0;
 }
 
-void core1_main()
+void core1_main(void)
 {
 	// I2S初期化
 	init_i2s_interface();

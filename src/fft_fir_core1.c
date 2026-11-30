@@ -6,9 +6,15 @@
 */
 
 #include "fft_fir_core1.h"
+
+#include <stdbool.h>
+#include <stdint.h>
 #include <string.h>
-#include "pico/stdlib.h"
+
+#include "pico.h"
 #include "arm_math.h"
+
+#include "fft_fir_coef.h"
 
 #define FFT_FIR_PACKED_LEN (FFT_FIR_MAX_PACKED_LEN)
 #define FFT_FIR_TIME_LEN (FFT_FIR_MAX_FFT_LEN)

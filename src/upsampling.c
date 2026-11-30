@@ -5,15 +5,22 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#include <arm_math.h>
 #include "upsampling.h"
-#include "debug_with_gpio.h"
-#include "ringbuffer.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pico.h"
+#include "hardware/sync.h"
+#include "arm_math.h"
+
 #include "common.h"
+#include "fft_fir_coef.h"
 #include "fft_fir_core0.h"
 #include "fft_fir_core1.h"
-
-extern volatile bool is_high_power_mode;
+#include "ringbuffer.h"
 
 // 双二次フィルタ構造体
 static arm_biquad_casd_df1_inst_f32 biquad_filter3L;
@@ -124,7 +131,7 @@ static void initialize_bq_filter_coef(void)
 }
 
 // アップサンプリングフィルタの初期化処理
-extern void init_upsampling_filter(void)
+void init_upsampling_filter(void)
 {
     initialize_bq_filter_coef();
     clear_bq_filter_delay();
@@ -132,8 +139,29 @@ extern void init_upsampling_filter(void)
     fft_fir_core1_init();
 }
 
+static void clear_core1_halfband_state(void)
+{
+    for (uint16_t i = 0; i < FFT_FIR_HALF_BAND_EVEN_TAPS_44_HI; i++)
+    {
+        hb_state_core1_L_44_hi[i] = 0;
+        hb_state_core1_R_44_hi[i] = 0;
+    }
+    for (uint16_t i = 0; i < FFT_FIR_HALF_BAND_EVEN_TAPS_48_HI; i++)
+    {
+        hb_state_core1_L_48_hi[i] = 0;
+        hb_state_core1_R_48_hi[i] = 0;
+    }
+}
+
+static void clear_core1_polyphase_state(void)
+{
+    memset(&core1_poly_state_L, 0, sizeof(core1_poly_state_L));
+    memset(&core1_poly_state_R, 0, sizeof(core1_poly_state_R));
+    core1_poly_profile_active = NULL;
+}
+
 // BiQuad-IIRフィルタの遅延バッファをクリアする
-extern void clear_bq_filter_delay(void)
+void clear_bq_filter_delay(void)
 {
     for (uint16_t i = 0; i < SIZE_BQ_DELAY_3 * 4; i++)
     {
@@ -200,27 +228,6 @@ static void __not_in_flash_func(polyphase_interp2)(
     state->index = idx;
 }
 
-extern void clear_core1_halfband_state(void)
-{
-    for (uint16_t i = 0; i < FFT_FIR_HALF_BAND_EVEN_TAPS_44_HI; i++)
-    {
-        hb_state_core1_L_44_hi[i] = 0;
-        hb_state_core1_R_44_hi[i] = 0;
-    }
-    for (uint16_t i = 0; i < FFT_FIR_HALF_BAND_EVEN_TAPS_48_HI; i++)
-    {
-        hb_state_core1_L_48_hi[i] = 0;
-        hb_state_core1_R_48_hi[i] = 0;
-    }
-}
-
-extern void clear_core1_polyphase_state(void)
-{
-    memset(&core1_poly_state_L, 0, sizeof(core1_poly_state_L));
-    memset(&core1_poly_state_R, 0, sizeof(core1_poly_state_R));
-    core1_poly_profile_active = NULL;
-}
-
 uint32_t upsampling_core1_get_block_len(void)
 {
     uint16_t ratio = get_ratio_upsampling_core1();
@@ -247,7 +254,6 @@ uint32_t upsampling_core1_get_block_len(void)
     return profile->input_len;
 }
 
-// upsampling biquad IIR filter NOS統合版 (RAM上で実行する)
 // upsampling biquad IIR filter NOS統合版 (RAM上で実行する)
 static uint32_t __not_in_flash_func(fast_BQ_filter_2x_3)(uint32_t length, float *p_in, float *p_out, arm_biquad_casd_df1_inst_f32 *S)
 {

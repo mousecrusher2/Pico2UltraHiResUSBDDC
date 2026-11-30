@@ -6,12 +6,22 @@
  */
 
 #include "usb_device_control.h"
+
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "pico.h"
 #include "pico/usb_device.h"
+#include "arm_math.h"
 #include "lufa/AudioClassCommon.h"
-#include <arm_math.h>
+
 #include "common.h"
-#include "upsampling.h"
+#include "ess_specific.h"
+#include "fft_fir_coef.h"
 #include "fft_fir_core0.h"
+#include "ringbuffer.h"
+#include "upsampling.h"
 
 // todo make descriptor strings should probably belong to the configs
 static char *descriptor_strings[] =
@@ -36,9 +46,6 @@ static char *descriptor_strings[] =
 #define FEATURE_VOLUME_CONTROL (2u)
 
 #define ENDPOINT_FREQ_CONTROL (1u)
-
-extern uint32_t now_playing;
-extern volatile bool is_high_power_mode;
 
 static void _as_audio_packet(struct usb_endpoint *ep);
 
@@ -313,7 +320,7 @@ static const struct usb_device_descriptor boot_device_descriptor = {
 	.bNumConfigurations = 0x01,
 };
 
-const char *_get_descriptor_string(uint index)
+static const char *_get_descriptor_string(uint index)
 {
 	if (index <= count_of(descriptor_strings))
 	{
@@ -326,7 +333,7 @@ const char *_get_descriptor_string(uint index)
 }
 
 // バッファ長制限 バッファオーバーラン防止処理
-uint16_t buffer_length_limiter(uint32_t freq, uint16_t length)
+static uint16_t buffer_length_limiter(uint32_t freq, uint16_t length)
 {
 	int32_t limit_length = get_size_remain(&buffer_upsr_data_Lch_0) / get_ratio_upsampling_core0(freq);
 
@@ -342,7 +349,7 @@ uint16_t buffer_length_limiter(uint32_t freq, uint16_t length)
 }
 
 // USB EPバッファ取得処理
-uint16_t __not_in_flash_func(usb_ep_data_acquire)(uint bit_depth, int16_t *ep, uint in_length,
+static uint16_t __not_in_flash_func(usb_ep_data_acquire)(uint bit_depth, int16_t *ep, uint in_length,
 												  float *buf_left_ch, float *buf_right_ch)
 {
 	uint sample_num;
@@ -665,7 +672,7 @@ static bool ac_setup_request_handler(__unused struct usb_interface *interface, s
 	return false;
 }
 
-bool _as_setup_request_handler(__unused struct usb_endpoint *ep, struct usb_setup_packet *setup)
+static bool _as_setup_request_handler(__unused struct usb_endpoint *ep, struct usb_setup_packet *setup)
 {
 	setup = __builtin_assume_aligned(setup, 4);
 	if (USB_REQ_TYPE_TYPE_CLASS == (setup->bmRequestType & USB_REQ_TYPE_TYPE_MASK))
@@ -694,7 +701,7 @@ bool _as_setup_request_handler(__unused struct usb_endpoint *ep, struct usb_setu
 	return false;
 }
 
-void usb_sound_card_init()
+void usb_sound_card_init(void)
 {
 	// msd_interface.setup_request_handler = msd_setup_request_handler;
 	usb_interface_init(&ac_interface, &audio_device_config.ac_interface, NULL, 0, true);

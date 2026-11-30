@@ -115,11 +115,9 @@ target_link_libraries(Pico2UltraHiResUSBDDC PRIVATE
         hardware_i2c
         hardware_irq
         hardware_pio
-        hardware_pwm
         hardware_sync
         hardware_timer
         hardware_vreg
-        hardware_watchdog
 )
 
 # LTO

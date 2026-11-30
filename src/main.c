@@ -5,32 +5,28 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "pico/stdlib.h"
+#include <stdbool.h>
+#include <stdint.h>
+
 #include "pico/multicore.h"
+#include "pico/stdlib.h"
 #include "hardware/clocks.h"
-#include "hardware/dma.h"
-#include "hardware/irq.h"
-#include "hardware/i2c.h"
-#include "hardware/watchdog.h"
-#include "hardware/vreg.h"
 #include "hardware/sync.h"
 #include "hardware/timer.h"
-#include "hardware/regs/intctrl.h"
+#include "hardware/vreg.h"
+
 #include "common.h"
-#include "usb_device_control.h"
-#include "transmit_to_dac.h"
-#include "upsampling.h"
-#include "ringbuffer.h"
-#include "debug_with_gpio.h"
+#include "core1.h"
 #include "ess_specific.h"
 #include "nonblocking_i2c.h"
+#include "ringbuffer.h"
+#include "transmit_to_dac.h"
+#include "upsampling.h"
+#include "usb_device_control.h"
 
 // パワー管理
 volatile bool is_high_power_mode = true;
-volatile bool idle_clock_down = false; // HIGH_POWER but LP settings applied (idle)
+static volatile bool idle_clock_down = false; // HIGH_POWER but LP settings applied (idle)
 
 // 処理タイミング制御用
 // Housekeeping cadence is enforced by an absolute-time gate inside the ISR
@@ -39,7 +35,7 @@ volatile bool idle_clock_down = false; // HIGH_POWER but LP settings applied (id
 // changing the 500ms housekeeping behavior.
 
 // タイマー割り込み
-struct repeating_timer timer0; // デジタルフィルタ演算を割り込みでトリガする
+static struct repeating_timer timer0; // デジタルフィルタ演算を割り込みでトリガする
 
 // Dynamic timer0 period + activity tracking for low-power idle
 static volatile uint32_t core0_timer_period_us = TIMER0_US;
@@ -61,18 +57,10 @@ uint32_t now_playing = 0;
 static uint32_t now_playing_old = 0;
 static bool is_cleared_buffer = false;
 
-// 出力開始時間
-volatile absolute_time_t time_start_output;
-
-bool __not_in_flash_func(core0_timer_callback)(struct repeating_timer *t);
-
 // I2C送信インターバル
-volatile absolute_time_t time_start_i2c_transfer = 0;
+static volatile absolute_time_t time_start_i2c_transfer = 0;
 
-// Core1メイン
-extern void core1_main();
-
-// ミュート解除タイミング確認用: enable_output は transmit_to_dac.h で extern(volatile) 宣言済み
+static bool core0_timer_callback(struct repeating_timer *t);
 
 void cancel_timer0(void)
 {
@@ -103,7 +91,7 @@ static void core0_timer_set_period(uint32_t period_us)
 }
 
 // アップサンプリング処理のタイミングをセットする
-bool __not_in_flash_func(core0_timer_callback)(__unused struct repeating_timer *t)
+static bool __not_in_flash_func(core0_timer_callback)(__unused struct repeating_timer *t)
 {
 	// ES9038Q2Mの周波数切り替え時のノイズ対策
 	if (USE_ESS_DAC && KIND_ESS_DAC == ES9038Q2M && get_ess_dac_mute())

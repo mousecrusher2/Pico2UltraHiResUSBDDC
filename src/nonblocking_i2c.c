@@ -6,27 +6,29 @@
  */
 
 #include "nonblocking_i2c.h"
-#include "pico/stdlib.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pico.h"
 #include "hardware/dma.h"
 #include "hardware/i2c.h"
+#include "hardware/irq.h"
 
 static bool is_transferring_data;
 static i2c_hw_t *i2c_hw;
 static int dma_ch;
 static dma_channel_config c_dma;
 static uint32_t i2c_tx_cmd_data[16];
-static uint16_t tx_length = 0;
 
-void dma_i2c_tx_irq_handler(void);
-void i2c_irq_handler(void);
+static void i2c_irq_handler(void);
 
 void i2c_dma_initialize(i2c_inst_t *i2c)
 {
     dma_ch = dma_claim_unused_channel(true);
-    // dma_channel_set_irq1_enabled(dma_ch, true);                   // DMA TX チャネルで IRQ0 有効化
-    // irq_set_exclusive_handler(DMA_IRQ_1, dma_i2c_tx_irq_handler); // 割り込み関数登録
-    // irq_set_enabled(DMA_IRQ_1, true);                             // NVIC有効化
-    // irq_set_priority(DMA_IRQ_1, 0);                               // 最優先で割り込み
 
     c_dma = dma_channel_get_default_config(dma_ch);
     channel_config_set_transfer_data_size(&c_dma, DMA_SIZE_32);
@@ -42,7 +44,6 @@ bool i2c_dma_is_busy(void)
 
 void i2c_write_dma(i2c_inst_t *i2c, uint8_t addr_7bit, const uint8_t *data, size_t len, bool nostop)
 {
-    tx_length = len;
     if (len == 0 || data == NULL)
         return;
 
@@ -109,15 +110,7 @@ void i2c_write_dma(i2c_inst_t *i2c, uint8_t addr_7bit, const uint8_t *data, size
     i2c->restart_on_next = nostop;
 }
 
-void dma_i2c_tx_irq_handler(void)
-{
-    // 最後の1バイトを STOP ビット付きで送る
-    // i2c_hw->data_cmd = i2c_tx_cmd_data[tx_length - 1] | I2C_IC_DATA_CMD_STOP_BITS;
-
-    dma_hw->ints1 = 1u << dma_ch; // 割り込みフラグクリア
-}
-
-void i2c_irq_handler(void)
+static void i2c_irq_handler(void)
 {
     i2c_hw->clr_stop_det; // STOP割り込みフラグをクリア
     i2c_hw->clr_tx_abrt;  // Abort割り込みフラグをクリア
@@ -141,7 +134,7 @@ void i2c_irq_handler(void)
 }
 
 // ---------------------- ring buffer ----------------------
-extern int16_t initialize_i2c_ringbuffer(uint16_t size, I2C_RINGBUFFER *ringbuffer)
+int16_t initialize_i2c_ringbuffer(uint16_t size, I2C_RINGBUFFER *ringbuffer)
 {
     ringbuffer->size_buffer = size;
     ringbuffer->write_point = 0;
@@ -151,14 +144,14 @@ extern int16_t initialize_i2c_ringbuffer(uint16_t size, I2C_RINGBUFFER *ringbuff
     return 0;
 }
 
-extern void clear_i2c_ringbuffer(I2C_RINGBUFFER *ringbuffer)
+void clear_i2c_ringbuffer(I2C_RINGBUFFER *ringbuffer)
 {
     ringbuffer->write_point = 0;
     ringbuffer->read_point = 0;
     ringbuffer->size_using = 0;
 }
 
-extern bool i2c_ringbuf_is_full(I2C_RINGBUFFER *ringbuffer)
+bool i2c_ringbuf_is_full(I2C_RINGBUFFER *ringbuffer)
 {
     if (ringbuffer->write_point - ringbuffer->read_point >= ringbuffer->size_buffer)
         return true;
@@ -166,27 +159,27 @@ extern bool i2c_ringbuf_is_full(I2C_RINGBUFFER *ringbuffer)
         return false;
 }
 
-extern int64_t i2c_ringbuf_get_size_using(I2C_RINGBUFFER *ringbuffer)
+int64_t i2c_ringbuf_get_size_using(I2C_RINGBUFFER *ringbuffer)
 {
     return ringbuffer->size_using;
 }
 
-extern int64_t i2c_ringbuf_get_size_remain(I2C_RINGBUFFER *ringbuffer)
+int64_t i2c_ringbuf_get_size_remain(I2C_RINGBUFFER *ringbuffer)
 {
     return ringbuffer->size_buffer - ringbuffer->size_using;
 }
 
-extern uint32_t i2c_ringbuf_get_read_point(I2C_RINGBUFFER *ringbuffer)
+uint32_t i2c_ringbuf_get_read_point(I2C_RINGBUFFER *ringbuffer)
 {
     return ringbuffer->read_point;
 }
 
-extern uint32_t i2c_ringbuf_get_write_point(I2C_RINGBUFFER *ringbuffer)
+uint32_t i2c_ringbuf_get_write_point(I2C_RINGBUFFER *ringbuffer)
 {
     return ringbuffer->write_point;
 }
 
-extern int16_t i2c_ringbuf_write(I2C_RB_DATA *input, I2C_RINGBUFFER *ringbuffer)
+int16_t i2c_ringbuf_write(I2C_RB_DATA *input, I2C_RINGBUFFER *ringbuffer)
 {
     if (ringbuffer->size_using == ringbuffer->size_buffer)
     {
@@ -201,7 +194,7 @@ extern int16_t i2c_ringbuf_write(I2C_RB_DATA *input, I2C_RINGBUFFER *ringbuffer)
     return 1;
 }
 
-extern int16_t i2c_ringbuf_read(I2C_RB_DATA *output, I2C_RINGBUFFER *ringbuffer)
+int16_t i2c_ringbuf_read(I2C_RB_DATA *output, I2C_RINGBUFFER *ringbuffer)
 {
     if (ringbuffer->size_using == 0)
     {

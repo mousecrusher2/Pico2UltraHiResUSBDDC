@@ -7,7 +7,15 @@
 
 #include "ringbuffer.h"
 
-extern int16_t initialize_ringbuffer(uint32_t size, bool no_spinlock, RINGBUFFER *ringbuffer)
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pico.h"
+#include "hardware/sync.h"
+
+int16_t initialize_ringbuffer(uint32_t size, bool no_spinlock, RINGBUFFER *ringbuffer)
 {
     ringbuffer->no_spinlock = no_spinlock;
     if (!no_spinlock)
@@ -21,14 +29,14 @@ extern int16_t initialize_ringbuffer(uint32_t size, bool no_spinlock, RINGBUFFER
     return 0;
 }
 
-extern void clear_ringbuffer(RINGBUFFER *ringbuffer)
+void clear_ringbuffer(RINGBUFFER *ringbuffer)
 {
     ringbuffer->write_point = 0;
     ringbuffer->read_point = 0;
     ringbuffer->size_using = 0;
 }
 
-extern bool __not_in_flash_func(ringbuffer_is_full)(RINGBUFFER *ringbuffer)
+bool __not_in_flash_func(ringbuffer_is_full)(RINGBUFFER *ringbuffer)
 {
     if (ringbuffer->write_point - ringbuffer->read_point >= ringbuffer->size_buffer)
         return true;
@@ -36,27 +44,27 @@ extern bool __not_in_flash_func(ringbuffer_is_full)(RINGBUFFER *ringbuffer)
         return false;
 }
 
-extern int64_t __not_in_flash_func(get_size_using)(RINGBUFFER *ringbuffer)
+int64_t __not_in_flash_func(get_size_using)(RINGBUFFER *ringbuffer)
 {
     return ringbuffer->size_using;
 }
 
-extern int64_t __not_in_flash_func(get_size_remain)(RINGBUFFER *ringbuffer)
+int64_t __not_in_flash_func(get_size_remain)(RINGBUFFER *ringbuffer)
 {
     return ringbuffer->size_buffer - ringbuffer->size_using;
 }
 
-extern uint32_t __not_in_flash_func(get_read_point)(RINGBUFFER *ringbuffer)
+uint32_t __not_in_flash_func(get_read_point)(RINGBUFFER *ringbuffer)
 {
     return ringbuffer->read_point;
 }
 
-extern uint32_t __not_in_flash_func(get_write_point)(RINGBUFFER *ringbuffer)
+uint32_t __not_in_flash_func(get_write_point)(RINGBUFFER *ringbuffer)
 {
     return ringbuffer->write_point;
 }
 
-extern int16_t __not_in_flash_func(ringbuf_write_spinlock)(int32_t input, RINGBUFFER *ringbuffer)
+int16_t __not_in_flash_func(ringbuf_write_spinlock)(int32_t input, RINGBUFFER *ringbuffer)
 {
     volatile uint32_t owner; // for spinlock
 
@@ -75,7 +83,7 @@ extern int16_t __not_in_flash_func(ringbuf_write_spinlock)(int32_t input, RINGBU
     return 1;
 }
 
-extern int16_t __not_in_flash_func(ringbuf_write_no_spinlock)(int32_t input, RINGBUFFER *ringbuffer)
+int16_t __not_in_flash_func(ringbuf_write_no_spinlock)(int32_t input, RINGBUFFER *ringbuffer)
 {
     if (ringbuffer->size_using == (int32_t)ringbuffer->size_buffer)
     {
@@ -90,7 +98,7 @@ extern int16_t __not_in_flash_func(ringbuf_write_no_spinlock)(int32_t input, RIN
     return 1;
 }
 
-extern int16_t __not_in_flash_func(ringbuf_read_spinlock)(int32_t *output, RINGBUFFER *ringbuffer)
+int16_t __not_in_flash_func(ringbuf_read_spinlock)(int32_t *output, RINGBUFFER *ringbuffer)
 {
     volatile uint32_t owner; // for spinlock
     if (ringbuffer->size_using == 0)
@@ -109,7 +117,7 @@ extern int16_t __not_in_flash_func(ringbuf_read_spinlock)(int32_t *output, RINGB
     return 1;
 }
 
-extern int16_t __not_in_flash_func(ringbuf_read_no_spinlock)(int32_t *output, RINGBUFFER *ringbuffer)
+int16_t __not_in_flash_func(ringbuf_read_no_spinlock)(int32_t *output, RINGBUFFER *ringbuffer)
 {
     if (ringbuffer->size_using == 0)
     {
@@ -125,7 +133,7 @@ extern int16_t __not_in_flash_func(ringbuf_read_no_spinlock)(int32_t *output, RI
     return 1;
 }
 
-extern int64_t __not_in_flash_func(ringbuf_read_array_spinlock)(int32_t *output, uint32_t size, RINGBUFFER *ringbuffer)
+int64_t __not_in_flash_func(ringbuf_read_array_spinlock)(int32_t *output, uint32_t size, RINGBUFFER *ringbuffer)
 {
     volatile uint32_t owner; // for spinlock
 
@@ -154,7 +162,7 @@ extern int64_t __not_in_flash_func(ringbuf_read_array_spinlock)(int32_t *output,
     return size;
 }
 
-extern int64_t __not_in_flash_func(ringbuf_read_array_no_spinlock)(int32_t *output, uint32_t size, RINGBUFFER *ringbuffer)
+int64_t __not_in_flash_func(ringbuf_read_array_no_spinlock)(int32_t *output, uint32_t size, RINGBUFFER *ringbuffer)
 {
     if (ringbuffer->size_using == 0 || ringbuffer->size_using < (int32_t)size)
     {
@@ -178,7 +186,7 @@ extern int64_t __not_in_flash_func(ringbuf_read_array_no_spinlock)(int32_t *outp
     return size;
 }
 
-extern int64_t __not_in_flash_func(ringbuf_write_array_spinlock)(int32_t *input, uint32_t size, RINGBUFFER *ringbuffer)
+int64_t __not_in_flash_func(ringbuf_write_array_spinlock)(int32_t *input, uint32_t size, RINGBUFFER *ringbuffer)
 {
     volatile uint32_t owner; // for spinlock
     volatile int64_t remain_size = ringbuffer->size_buffer - ringbuffer->size_using;
@@ -209,7 +217,7 @@ extern int64_t __not_in_flash_func(ringbuf_write_array_spinlock)(int32_t *input,
     return size;
 }
 
-extern int64_t __not_in_flash_func(ringbuf_write_array_no_spinlock)(int32_t *input, uint32_t size, RINGBUFFER *ringbuffer)
+int64_t __not_in_flash_func(ringbuf_write_array_no_spinlock)(int32_t *input, uint32_t size, RINGBUFFER *ringbuffer)
 {
     volatile int64_t remain_size = ringbuffer->size_buffer - ringbuffer->size_using;
 

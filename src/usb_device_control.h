@@ -8,6 +8,6 @@
 #ifndef _USB_DEVICE_CONTROL_H_
 #define _USB_DEVICE_CONTROL_H_
 
-extern void usb_sound_card_init();
+void usb_sound_card_init(void);
 
 #endif /* _USB_DEVICE_CONTROL_H_ */
