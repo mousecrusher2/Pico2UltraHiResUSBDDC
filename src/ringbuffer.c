@@ -19,7 +19,10 @@ int16_t initialize_ringbuffer(uint32_t size, bool no_spinlock, RINGBUFFER *ringb
 {
     ringbuffer->no_spinlock = no_spinlock;
     if (!no_spinlock)
-        ringbuffer->spinlock = spin_lock_init(spin_lock_claim_unused(true));
+    {
+        ringbuffer->spinlock_num = spin_lock_claim_unused(true);
+        spin_lock_init(ringbuffer->spinlock_num);
+    }
 
     ringbuffer->size_buffer = size;
     ringbuffer->write_point = 0;
@@ -74,12 +77,13 @@ int16_t __not_in_flash_func(ringbuf_write_spinlock)(int32_t input, RINGBUFFER *r
     }
 
     *(ringbuffer->buffer + (ringbuffer->write_point)) = input;
-    owner = spin_lock_blocking(ringbuffer->spinlock);
+    spin_lock_t *spinlock = spin_lock_instance(ringbuffer->spinlock_num);
+    owner = spin_lock_blocking(spinlock);
     ringbuffer->write_point++;
     if (ringbuffer->write_point >= ringbuffer->size_buffer)
         ringbuffer->write_point = 0;
     ringbuffer->size_using++;
-    spin_unlock(ringbuffer->spinlock, owner);
+    spin_unlock(spinlock, owner);
     return 1;
 }
 
@@ -108,12 +112,13 @@ int16_t __not_in_flash_func(ringbuf_read_spinlock)(int32_t *output, RINGBUFFER *
 
     *output = *(ringbuffer->buffer + (ringbuffer->read_point));
 
-    owner = spin_lock_blocking(ringbuffer->spinlock);
+    spin_lock_t *spinlock = spin_lock_instance(ringbuffer->spinlock_num);
+    owner = spin_lock_blocking(spinlock);
     ringbuffer->read_point++;
     if (ringbuffer->read_point >= ringbuffer->size_buffer)
         ringbuffer->read_point = 0;
     ringbuffer->size_using--;
-    spin_unlock(ringbuffer->spinlock, owner);
+    spin_unlock(spinlock, owner);
     return 1;
 }
 
@@ -142,7 +147,8 @@ int64_t __not_in_flash_func(ringbuf_read_array_spinlock)(int32_t *output, uint32
         return -1; // buffer is empty, or now buffer usage is not bigger than requested size
     }
 
-    owner = spin_lock_blocking(ringbuffer->spinlock);
+    spin_lock_t *spinlock = spin_lock_instance(ringbuffer->spinlock_num);
+    owner = spin_lock_blocking(spinlock);
 
     int32_t rx1_size = ((ringbuffer->read_point + size) > ringbuffer->size_buffer) ? ringbuffer->size_buffer - ringbuffer->read_point : size;
     int32_t rx2_size = size - rx1_size;
@@ -158,7 +164,7 @@ int64_t __not_in_flash_func(ringbuf_read_array_spinlock)(int32_t *output, uint32
 
     ringbuffer->size_using -= size;
 
-    spin_unlock(ringbuffer->spinlock, owner);
+    spin_unlock(spinlock, owner);
     return size;
 }
 
@@ -197,7 +203,8 @@ int64_t __not_in_flash_func(ringbuf_write_array_spinlock)(int32_t *input, uint32
     if (size <= 0)
         return 0;
 
-    owner = spin_lock_blocking(ringbuffer->spinlock);
+    spin_lock_t *spinlock = spin_lock_instance(ringbuffer->spinlock_num);
+    owner = spin_lock_blocking(spinlock);
 
     int32_t tx1_size = ((ringbuffer->write_point + size) > ringbuffer->size_buffer) ? ringbuffer->size_buffer - ringbuffer->write_point : size;
     int32_t tx2_size = size - tx1_size;
@@ -213,7 +220,7 @@ int64_t __not_in_flash_func(ringbuf_write_array_spinlock)(int32_t *input, uint32
 
     ringbuffer->size_using += size;
 
-    spin_unlock(ringbuffer->spinlock, owner);
+    spin_unlock(spinlock, owner);
     return size;
 }
 

@@ -67,6 +67,7 @@ add_executable(Pico2UltraHiResUSBDDC
         src/upsampling_coef.c
         src/fft_fir_coef.c
         src/upsampling.c
+        src/upsampling_bq.c
         src/fft_fir_core0.c
         src/fft_fir_core1.c
         src/ringbuffer.c

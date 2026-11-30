@@ -11,8 +11,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "hardware/sync.h"
-
 typedef struct RB
 {
     volatile uint32_t size_buffer;
@@ -20,7 +18,7 @@ typedef struct RB
     volatile uint32_t read_point;
     volatile int32_t size_using;
     int32_t *buffer;
-    spin_lock_t *spinlock;
+    uint32_t spinlock_num;
     bool no_spinlock;
 } RINGBUFFER;
 
