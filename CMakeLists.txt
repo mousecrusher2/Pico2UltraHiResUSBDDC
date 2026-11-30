@@ -103,6 +103,10 @@ target_compile_definitions(Pico2UltraHiResUSBDDC PRIVATE
         # ours are zero based, so say so
         PICO_USBDEV_USE_ZERO_BASED_INTERFACES=1
 
+        # 使っているエンドポイント(0~2)に合わせる
+        # 存在しないエンドポイントへの要求で、usb_deviceが未登録のNULLを参照するのを防ぐ
+        PICO_USBDEV_MAX_ENDPOINTS=3
+
         # need large descriptor
         PICO_USBDEV_MAX_DESCRIPTOR_SIZE=256
 

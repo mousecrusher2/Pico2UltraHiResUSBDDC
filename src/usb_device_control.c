@@ -307,6 +307,12 @@ static const struct audio_device_config audio_device_config =
         },
 };
 
+// usb_deviceは、この長さの配列にディスクリプタをコピーする
+static_assert(
+    sizeof(audio_device_config) <= PICO_USBDEV_MAX_DESCRIPTOR_SIZE,
+    "audio_device_config is too large"
+);
+
 static struct usb_interface ac_interface;
 static struct usb_interface as_op_interface;
 static struct usb_endpoint ep_op_out, ep_op_sync;
@@ -329,10 +335,23 @@ static const struct usb_device_descriptor boot_device_descriptor = {
 };
 
 static const char *get_descriptor_string(uint index) {
-    if (index <= count_of(descriptor_strings)) {
+    if (index >= UINT32_C(1) && index <= count_of(descriptor_strings)) {
         return descriptor_strings[index - UINT32_C(1)];
     }
     return "";
+}
+
+// ディスクリプタで公開しているサンプル周波数かどうか
+static bool is_supported_freq(uint32_t freq) {
+    for (uint32_t i = UINT32_C(0); i < count_of(audio_device_config.as_audio.format.freqs); i++) {
+        const USB_Audio_SampleFreq_t *supported = &audio_device_config.as_audio.format.freqs[i];
+        if (freq
+            == (supported->Byte1 | ((uint32_t)supported->Byte2 << UINT32_C(8))
+                | ((uint32_t)supported->Byte3 << UINT32_C(16)))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // バッファ長制限 バッファオーバーラン防止処理
@@ -551,6 +570,9 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
                     break;
                 }
                 case FEATURE_VOLUME_CONTROL: {
+                    if (buffer->data_len < UINT16_C(2)) {
+                        break;
+                    }
                     uint32_t volume = buffer->data[0] | ((uint32_t)buffer->data[1] << UINT32_C(8));
                     audio_set_volume((int16_t)volume);
                     break;
@@ -559,10 +581,12 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
                     break;
             }
         } else if (audio_control_cmd_t.type == USB_REQ_TYPE_RECIPIENT_ENDPOINT) {
-            if (audio_control_cmd_t.cs == ENDPOINT_FREQ_CONTROL) {
+            if (audio_control_cmd_t.cs == ENDPOINT_FREQ_CONTROL
+                && buffer->data_len >= UINT16_C(3)) {
                 uint32_t new_freq = buffer->data[0] | ((uint32_t)buffer->data[1] << UINT32_C(8))
                                     | ((uint32_t)buffer->data[2] << UINT32_C(16));
-                if (audio_state.freq != new_freq) {
+                // 0などの周波数を受け入れると、PIOの分周率の計算が未定義動作になる
+                if (is_supported_freq(new_freq) && audio_state.freq != new_freq) {
                     audio_state.freq = new_freq;
                     if (USE_ESS_DAC && KIND_ESS_DAC == ES9038Q2M) {
                         ess_dac_mute();
