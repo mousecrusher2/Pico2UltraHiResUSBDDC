@@ -25,5 +25,8 @@ Checks:
 WarningsAsErrors: '*'
 HeaderFilterRegex: '[\/]src[\/][^\/]*$'
 ExcludeHeaderFilterRegex: '[\/](external|build|\.pico-sdk)[\/]'
+# GCCにしかない警告のオプションを無視する
+ExtraArgs:
+  - -Wno-unknown-warning-option
 CheckOptions:
   bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true

@@ -90,10 +90,13 @@ pico_generate_pio_header(Pico2UltraHiResUSBDDC ${CMAKE_CURRENT_LIST_DIR}/src/i2s
 #pico_enable_stdio_uart(Pico2UltraHiResUSBDDC 0)
 #pico_enable_stdio_usb(Pico2UltraHiResUSBDDC 0)
 
-target_include_directories(Pico2UltraHiResUSBDDC PRIVATE
+# 外部のヘッダの警告を抑えるため、SYSTEMにする
+# pico-extrasはusb_deviceのリンクで-Iに追加されるが、-isystemにもあれば-Iは無視される
+target_include_directories(Pico2UltraHiResUSBDDC SYSTEM PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/external # lufa/AudioClassCommon.h
         ${CMAKE_CURRENT_LIST_DIR}/external/CMSIS/Core/Include
         ${CMAKE_CURRENT_LIST_DIR}/external/CMSIS/DSP/Include
+        ${CMAKE_CURRENT_LIST_DIR}/external/pico-extras/src/rp2_common/usb_device/include
 )
 
 target_compile_definitions(Pico2UltraHiResUSBDDC PRIVATE
@@ -108,6 +111,36 @@ target_compile_definitions(Pico2UltraHiResUSBDDC PRIVATE
 )
 
 target_compile_options(Pico2UltraHiResUSBDDC PRIVATE -Wall -Wextra)
+
+# SDK、pico-extras、CMSISのソースも同じターゲットでビルドされるため、追加の警告はsrcだけに付ける
+get_target_property(OWN_SOURCES Pico2UltraHiResUSBDDC SOURCES)
+list(FILTER OWN_SOURCES INCLUDE REGEX "^src/.*[.]c$")
+set_property(SOURCE ${OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
+        -Werror
+        -Wpedantic
+        -Walloca
+        -Wdate-time
+        -Wdouble-promotion
+        -Wduplicated-cond
+        -Wfloat-equal
+        -Wformat-signedness
+        -Wformat=2
+        -Wlogical-op
+        -Wmissing-prototypes
+        -Wmissing-variable-declarations
+        -Wnested-externs
+        -Wold-style-definition
+        -Wpointer-arith
+        -Wredundant-decls
+        -Wshadow
+        -Wstrict-prototypes
+        -Wswitch-default
+        -Wswitch-enum
+        -Wundef
+        -Wunused-macros
+        -Wvla
+        -Wzero-as-null-pointer-constant
+)
 
 target_link_libraries(Pico2UltraHiResUSBDDC PRIVATE
         pico_stdlib
@@ -133,6 +166,12 @@ target_link_options(Pico2UltraHiResUSBDDC PRIVATE
         -fdata-sections
 )
 
+# LTOではコンパイル時に最適化しないため、最適化の結果を使う警告はリンク時に付ける
+target_link_options(Pico2UltraHiResUSBDDC PRIVATE
+        -Wnull-dereference
+        -Wstack-usage=512
+)
+
 # SDKは--wrapで標準関数を__wrap_*に差し替えるが、LTOではこの参照が認識されず
 # __wrap_*が削除されてリンクに失敗するため、残すシンボルを明示する
 target_link_options(Pico2UltraHiResUSBDDC PRIVATE
@@ -150,8 +189,7 @@ pico_add_extra_outputs(Pico2UltraHiResUSBDDC)
 # clang-tidyは手で書いたソースだけを対象にする
 find_program(CLANG_TIDY clang-tidy)
 if (CLANG_TIDY)
-    get_target_property(TIDY_SOURCES Pico2UltraHiResUSBDDC SOURCES)
-    list(FILTER TIDY_SOURCES INCLUDE REGEX "^src/.*[.]c$")
+    set(TIDY_SOURCES ${OWN_SOURCES})
     list(FILTER TIDY_SOURCES EXCLUDE REGEX "_coef[.]c$")
     add_custom_target(tidy
             COMMAND ${CLANG_TIDY} -p ${CMAKE_BINARY_DIR} --quiet ${TIDY_SOURCES}
