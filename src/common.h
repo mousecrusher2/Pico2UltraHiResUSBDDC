@@ -224,7 +224,7 @@ extern void renew_clock_idle_down(bool enter);
 extern void cancel_timer0(void);
 extern void restart_timer0(void);
 
-inline int32_t saturation_i32(int32_t in, int32_t max, int32_t min)
+static inline int32_t saturation_i32(int32_t in, int32_t max, int32_t min)
 {
 	if (in > max)
 		return max;
@@ -233,7 +233,7 @@ inline int32_t saturation_i32(int32_t in, int32_t max, int32_t min)
 	return in;
 }
 
-inline float saturation_f32(float in, float max, float min)
+static inline float saturation_f32(float in, float max, float min)
 {
 	if (in > max)
 		return max;
@@ -243,21 +243,21 @@ inline float saturation_f32(float in, float max, float min)
 }
 
 // int32_t型をfloat型にまとめてキャスト
-inline void int32_to_float_array(int32_t *input, float *output, uint32_t length)
+static inline void int32_to_float_array(int32_t *input, float *output, uint32_t length)
 {
     for(int i=0; i<length; i++)
         output[i] = (float)input[i];
 }
 
 // float型をint32_t型にまとめてキャスト
-inline void float_to_int32_array(float *input, int32_t *output, uint32_t length)
+static inline void float_to_int32_array(float *input, int32_t *output, uint32_t length)
 {
     for(int i=0; i<length; i++)
         output[i] = (int32_t)input[i];
 }
 
 // アップサンプリング倍率をビットシフト量に変換する関数
-inline uint16_t ratio_to_bitshift(uint16_t ratio)
+static inline uint16_t ratio_to_bitshift(uint16_t ratio)
 {
 	switch (ratio)
 	{
@@ -273,7 +273,7 @@ inline uint16_t ratio_to_bitshift(uint16_t ratio)
 }
 
 // アップサンプリング倍率取得関数(Core0)
-inline uint16_t get_ratio_upsampling_core0(uint32_t freq)
+static inline uint16_t get_ratio_upsampling_core0(uint32_t freq)
 {
 	uint16_t base = is_high_power_mode ? CORE0_UP_RATIO_HP : CORE0_UP_RATIO_LP;
 	uint16_t ratio;
@@ -299,7 +299,7 @@ inline uint16_t get_ratio_upsampling_core0(uint32_t freq)
 	return ratio;
 }
 
-inline uint16_t get_ratio_upsampling_core1(void)
+static inline uint16_t get_ratio_upsampling_core1(void)
 {
 	uint16_t ratio = is_high_power_mode ? CORE1_UP_RATIO_HP : CORE1_UP_RATIO_LP;
 	if (ratio == 0)
