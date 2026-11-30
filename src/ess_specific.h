@@ -5,8 +5,8 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#ifndef _ESS_SPECIFIC_H_
-#define _ESS_SPECIFIC_H_
+#ifndef ESS_SPECIFIC_H_
+#define ESS_SPECIFIC_H_
 
 #include <stdbool.h>
 

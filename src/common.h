@@ -5,8 +5,8 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#ifndef _COMMON_H_
-#define _COMMON_H_
+#ifndef COMMON_H_
+#define COMMON_H_
 
 #include <stdbool.h>
 #include <stdint.h>

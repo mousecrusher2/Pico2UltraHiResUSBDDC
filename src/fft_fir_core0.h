@@ -5,8 +5,8 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#ifndef _FFT_FIR_CORE0_H_
-#define _FFT_FIR_CORE0_H_
+#ifndef FFT_FIR_CORE0_H_
+#define FFT_FIR_CORE0_H_
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -33,4 +33,4 @@ uint32_t fft_fir_core0_process_block_stage(
     uint8_t stage
 );
 
-#endif /* _FFT_FIR_CORE0_H_ */
+#endif /* FFT_FIR_CORE0_H_ */

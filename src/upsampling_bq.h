@@ -5,8 +5,8 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#ifndef _UPSAMPLING_BQ_H_
-#define _UPSAMPLING_BQ_H_
+#ifndef UPSAMPLING_BQ_H_
+#define UPSAMPLING_BQ_H_
 
 #include <stdint.h>
 

@@ -5,8 +5,8 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#ifndef _I2S_PIO_INTERFACE_H_
-#define _I2S_PIO_INTERFACE_H_
+#ifndef I2S_PIO_INTERFACE_H_
+#define I2S_PIO_INTERFACE_H_
 
 #include <hardware/pio.h>
 
@@ -39,4 +39,4 @@ void I2S_32bit_inv_program_init(
 );
 void I2S_freq_init(PIO pio, uint sm, pio_sm_config *sm_config, uint offset);
 
-#endif /* _I2S_PIO_INTERFACE_H_ */
+#endif /* I2S_PIO_INTERFACE_H_ */

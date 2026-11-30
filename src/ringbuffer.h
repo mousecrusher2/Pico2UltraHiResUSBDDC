@@ -5,8 +5,8 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#ifndef _RINGBUFFER_H_
-#define _RINGBUFFER_H_
+#ifndef RINGBUFFER_H_
+#define RINGBUFFER_H_
 
 #include <stdbool.h>
 #include <stdint.h>

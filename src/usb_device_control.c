@@ -44,7 +44,7 @@ static char *descriptor_strings[] = {MFG_NAME, DEVICE_NAME, WEBSITE_ADDR};
 
 #define ENDPOINT_FREQ_CONTROL (1U)
 
-static void _as_audio_packet(struct usb_endpoint *ep);
+static void as_audio_packet(struct usb_endpoint *ep);
 
 // USB descriptor for HiRes Audio
 struct audio_device_config {
@@ -322,7 +322,7 @@ static const struct usb_device_descriptor boot_device_descriptor = {
     .bNumConfigurations = 0x01,
 };
 
-static const char *_get_descriptor_string(uint index) {
+static const char *get_descriptor_string(uint index) {
     if (index <= count_of(descriptor_strings)) {
         return descriptor_strings[index - 1];
     }
@@ -404,7 +404,7 @@ static uint16_t __not_in_flash_func(usb_ep_data_acquire)(
     return length;
 }
 
-static void _as_sync_packet(struct usb_endpoint *ep) {
+static void as_sync_packet(struct usb_endpoint *ep) {
     assert(ep->current_transfer);
     struct usb_buffer *buffer = usb_current_in_packet_buffer(ep);
     assert(buffer->data_max >= 3);
@@ -427,12 +427,12 @@ static void _as_sync_packet(struct usb_endpoint *ep) {
 }
 
 static const struct usb_transfer_type as_transfer_type = {
-    .on_packet = _as_audio_packet,
+    .on_packet = as_audio_packet,
     .initial_packet_count = 1,
 };
 
 static const struct usb_transfer_type as_sync_transfer_type = {
-    .on_packet = _as_sync_packet,
+    .on_packet = as_sync_packet,
     .initial_packet_count = 1,
 };
 
@@ -558,7 +558,7 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
     // todo is there error handling?
 }
 
-static const struct usb_transfer_type _audio_cmd_transfer_type = {
+static const struct usb_transfer_type audio_cmd_transfer_type = {
     .on_packet = audio_cmd_packet,
     .initial_packet_count = 1,
 };
@@ -597,7 +597,7 @@ static bool do_set_current(struct usb_setup_packet *setup) {
         audio_control_cmd_t.unit = setup->wIndex >> 8U;
         audio_control_cmd_t.cs = setup->wValue >> 8U;
         audio_control_cmd_t.cn = (uint8_t)setup->wValue;
-        usb_start_control_out_transfer(&_audio_cmd_transfer_type);
+        usb_start_control_out_transfer(&audio_cmd_transfer_type);
         return true;
     }
     return false;
@@ -631,7 +631,7 @@ ac_setup_request_handler(__unused struct usb_interface *interface, struct usb_se
 }
 
 static bool
-_as_setup_request_handler(__unused struct usb_endpoint *ep, struct usb_setup_packet *setup) {
+as_setup_request_handler(__unused struct usb_endpoint *ep, struct usb_setup_packet *setup) {
     setup = __builtin_assume_aligned(setup, 4);
     if (USB_REQ_TYPE_TYPE_CLASS == (setup->bmRequestType & USB_REQ_TYPE_TYPE_MASK)) {
         switch (setup->bRequest) {
@@ -671,7 +671,7 @@ void usb_sound_card_init(void) {
         true
     );
     as_op_interface.set_alternate_handler = as_set_alternate;
-    ep_op_out.setup_request_handler = _as_setup_request_handler;
+    ep_op_out.setup_request_handler = as_setup_request_handler;
     as_transfer.type = &as_transfer_type;
     usb_set_default_transfer(&ep_op_out, &as_transfer);
     as_sync_transfer.type = &as_sync_transfer_type;
@@ -686,7 +686,7 @@ void usb_sound_card_init(void) {
         &audio_device_config.descriptor,
         boot_device_interfaces,
         count_of(boot_device_interfaces),
-        _get_descriptor_string
+        get_descriptor_string
     );
     assert(device);
     audio_set_volume(DEFAULT_VOLUME);
@@ -696,7 +696,7 @@ void usb_sound_card_init(void) {
 }
 
 // UAC Audio Packet受信時のデータ処理
-static void _as_audio_packet(struct usb_endpoint *ep) {
+static void as_audio_packet(struct usb_endpoint *ep) {
     struct usb_buffer *usb_buffer = usb_current_out_packet_buffer(ep);
     // uint8ポインタをint16にキャスト
     int16_t *ep_in = (int16_t *)usb_buffer->data;

@@ -5,9 +5,9 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#ifndef _CORE1_H_
-#define _CORE1_H_
+#ifndef CORE1_H_
+#define CORE1_H_
 
 void core1_main(void);
 
-#endif /* _CORE1_H_ */
+#endif /* CORE1_H_ */

@@ -5,8 +5,8 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#ifndef _UPSAMPLING_H_
-#define _UPSAMPLING_H_
+#ifndef UPSAMPLING_H_
+#define UPSAMPLING_H_
 
 #include <stdint.h>
 
@@ -76,4 +76,4 @@ uint32_t
 upsampling_process_core1(float *in_L, float *in_R, float *out_L, float *out_R, uint32_t length);
 uint32_t upsampling_core1_get_block_len(void);
 
-#endif /* _UPSAMPLING_H_ */
+#endif /* UPSAMPLING_H_ */

@@ -5,8 +5,8 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#ifndef _NONBLOCKING_I2C_H_
-#define _NONBLOCKING_I2C_H_
+#ifndef NONBLOCKING_I2C_H_
+#define NONBLOCKING_I2C_H_
 
 #include <stdbool.h>
 #include <stddef.h>

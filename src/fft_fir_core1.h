@@ -5,8 +5,8 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#ifndef _FFT_FIR_CORE1_H_
-#define _FFT_FIR_CORE1_H_
+#ifndef FFT_FIR_CORE1_H_
+#define FFT_FIR_CORE1_H_
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -25,4 +25,4 @@ uint32_t fft_fir_core1_process_block(
     float *out_R
 );
 
-#endif /* _FFT_FIR_CORE1_H_ */
+#endif /* FFT_FIR_CORE1_H_ */

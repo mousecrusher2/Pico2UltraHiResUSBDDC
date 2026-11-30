@@ -5,8 +5,8 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#ifndef _TRANSMIT_TO_DAC_H_
-#define _TRANSMIT_TO_DAC_H_
+#ifndef TRANSMIT_TO_DAC_H_
+#define TRANSMIT_TO_DAC_H_
 
 #include <stdbool.h>
 
@@ -34,4 +34,4 @@ bool dma_tx_is_quiesced(void);
 // re-arming within 250us cannot cause an underrun.
 bool dma_tx_no_submit_pending(void);
 
-#endif /* _TRANSMIT_TO_DAC_H_ */
+#endif /* TRANSMIT_TO_DAC_H_ */
