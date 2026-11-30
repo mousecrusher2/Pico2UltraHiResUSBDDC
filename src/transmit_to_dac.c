@@ -37,11 +37,13 @@ typedef struct {
 
 typedef struct {
     DMA_TX_DATA data[DEPTH_DMA_TX_BUFFER];
-    volatile uint32_t wp;
-    volatile uint32_t rp;
-    volatile uint32_t using;
-    volatile uint32_t prev_write_length;
+    uint32_t wp;
+    uint32_t rp;
+    uint32_t using;
+    uint32_t prev_write_length;
 } DMA_TX_STRUCTURE;
+
+// 以下のデータは、アトミック変数を除いてCore1だけが読み書きする
 
 static pio_hw_t *const pio = pio0;
 static const uint32_t sm = UINT32_C(0);
@@ -56,9 +58,9 @@ typedef enum {
     DMA_CH_STATE_RUNNING,
 } dma_ch_state_t;
 
-static volatile uint32_t dma_ch[DMA_TX_CHAIN_CHANNELS];
+static uint32_t dma_ch[DMA_TX_CHAIN_CHANNELS];
 static dma_channel_config c_dma[DMA_TX_CHAIN_CHANNELS];
-static volatile uint8_t dma_ch_state[DMA_TX_CHAIN_CHANNELS];
+static dma_ch_state_t dma_ch_state[DMA_TX_CHAIN_CHANNELS];
 static DMA_TX_STRUCTURE dma_tx;
 
 atomic_bool enable_output = false;
@@ -75,6 +77,7 @@ static void dma_stop_and_clear(void) {
     for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
         dma_channel_abort(dma_ch[i]);
     }
+    __dmb();
 
     // DMAステータスをリセット
     dma_hw->ints0 = (UINT32_C(1) << dma_ch[0]) | (UINT32_C(1) << dma_ch[1]);
@@ -131,6 +134,8 @@ static void __not_in_flash_func(dma_tx_chain_service)(void) {
             }
         }
     }
+    // DMAが読み終わる前に、次のデータを書き込まないようにする
+    __dmb();
 
     uint32_t active = dma_tx_active_count();
     int32_t unassigned = (int32_t)dma_tx.using - (int32_t)active;
@@ -151,6 +156,8 @@ static void __not_in_flash_func(dma_tx_chain_service)(void) {
         }
 
         uint32_t rp = dma_tx.rp;
+        // チャンネルの連鎖でも転送が始まるので、設定する前にデータの書き込みを完了させる
+        __dmb();
         dma_channel_set_read_addr(dma_ch[idle_idx], dma_tx.data[rp].tx_buf, false);
         dma_channel_set_trans_count(dma_ch[idle_idx], dma_tx.data[rp].tx_size, false);
         dma_tx.rp++;
@@ -236,7 +243,7 @@ void init_i2s_interface(void) {
     channel_config_set_dreq(&c_dma[1], pio_get_dreq(pio, sm, true));
     channel_config_set_chain_to(&c_dma[1], dma_ch[0]);
 
-    memset((void *)&dma_tx, 0, sizeof(DMA_TX_STRUCTURE));
+    memset(&dma_tx, 0, sizeof(DMA_TX_STRUCTURE));
     clear_dma_ch_state();
 
     dma_channel_set_irq0_enabled(dma_ch[0], false);
@@ -300,11 +307,11 @@ void __not_in_flash_func(dma_tx_start)(void) {
             int32_t transmit_ref_size =
                 (int32_t)((float)(active_freq * get_ratio_upsampling_core0(active_freq)) / 1000.0F
                           * (CORE1_PROCESS_US / 1000.0F));
-            if (transmit_ref_size > max_in_len) {
-                transmit_ref_size = max_in_len;
-            }
             if (core1_block_len > UINT32_C(0) && transmit_ref_size < (int32_t)core1_block_len) {
                 transmit_ref_size = (int32_t)core1_block_len;
+            }
+            if (transmit_ref_size > max_in_len) {
+                transmit_ref_size = max_in_len;
             }
 
             while (dma_tx.using < SIZE_DMA_TX_BUF_STACK) {
@@ -330,7 +337,6 @@ void __not_in_flash_func(dma_tx_start)(void) {
                     break;
                 }
 
-                // Core1?????????????????????????????????250us????????????????)
                 int32_t out_len = (int32_t)upsampling_process_core1(
                     from_core0_Lch,
                     from_core0_Rch,
@@ -350,17 +356,13 @@ void __not_in_flash_func(dma_tx_start)(void) {
                     tx_buf[count++] = (uint32_t)float_to_int32(upsr_core1_Rch[i]);
                 }
 
-                uint32_t save = save_and_disable_interrupts();
                 dma_tx.data[wp].tx_size = count;
                 dma_tx.wp++;
                 if (dma_tx.wp >= DEPTH_DMA_TX_BUFFER) {
                     dma_tx.wp = UINT32_C(0);
                 }
                 dma_tx.using++;
-                restore_interrupts(save);
             }
-
-            // ???????????DMA?????????2????????DMA?????????????????
         }
         dma_tx_chain_service();
     } else {
