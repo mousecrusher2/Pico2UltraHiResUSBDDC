@@ -17,11 +17,9 @@
 #include <pico/usb_device.h>
 
 #include "common.h"
-#include "ess_specific.h"
 #include "fft_fir_coef.h"
 #include "fft_fir_core0.h"
 #include "ringbuffer.h"
-#include "upsampling.h"
 
 // todo make descriptor strings should probably belong to the configs
 static const char *const descriptor_strings[] = {MFG_NAME, DEVICE_NAME, WEBSITE_ADDR};
@@ -592,16 +590,8 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
                                     | ((uint32_t)data[2] << UINT32_C(16));
                 // 0などの周波数を受け入れると、PIOの分周率の計算が未定義動作になる
                 if (is_supported_freq(new_freq) && audio_state.freq != new_freq) {
+                    // バッファとクロックは、Core0のメインループが切り替える
                     audio_state.freq = new_freq;
-                    if (USE_ESS_DAC && KIND_ESS_DAC == ES9038Q2M) {
-                        ess_dac_mute();
-                    }
-                    clear_ringbuffer(&buffer_ep_Lch);
-                    clear_ringbuffer(&buffer_ep_Rch);
-                    clear_ringbuffer(&buffer_upsr_data_Lch_0);
-                    clear_ringbuffer(&buffer_upsr_data_Rch_0);
-                    clear_bq_filter_delay();
-                    renew_clock(is_high_power_mode);
                 }
             }
         }

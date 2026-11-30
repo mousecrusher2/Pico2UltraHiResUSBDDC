@@ -131,7 +131,7 @@
 // independent of sys clock/voltage).
 #define ENABLE_IDLE_DOWN_CLOCK (true)
 #define IDLE_DOWN_DELAY_US (INT64_C(100000))
-// Housekeeping cadence in the timer ISR via absolute-time gate (500ms, same
+// Housekeeping cadence in the main loop via absolute-time gate (500ms, same
 // as the original fixed 250us * 2000 ticks).
 #define CORE0_HOUSEKEEPING_US (UINT64_C(500000))
 // (legacy) generic idle poll interval kept for reference
@@ -161,7 +161,7 @@
 // LED
 #define ONBOARD_LED_PIN (UINT32_C(25))
 
-// Core0 Timer0 period (us) 雑多な処理用
+// Core0 Timer0 period (us) __wfi()からの復帰用
 #define TIMER0_US (INT32_C(250))
 
 // Core1 DMA/processing chunk size (us). Larger values give more upsampling time.
@@ -215,11 +215,10 @@ extern RINGBUFFER buffer_upsr_data_Lch_0;
 extern RINGBUFFER buffer_upsr_data_Rch_0;
 
 extern AUDIO_STATE audio_state;
+// 信号処理で使うサンプル周波数 Core1を止めている間に、Core0のメインループだけが書き換える
+extern uint32_t active_freq;
 extern volatile bool is_high_power_mode;
 extern uint32_t now_playing;
-
-void cancel_timer0(void);
-void restart_timer0(void);
 
 // general_func.c
 void setup_I2C(void);

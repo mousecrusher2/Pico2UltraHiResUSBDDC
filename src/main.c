@@ -26,21 +26,18 @@
 
 // パワー管理
 volatile bool is_high_power_mode = true;
-static volatile bool idle_clock_down = false; // HIGH_POWER but LP settings applied (idle)
-
-// 処理タイミング制御用
-// Housekeeping cadence is enforced by an absolute-time gate inside the ISR
-// (CORE0_HOUSEKEEPING_US), so timer0's period can vary dynamically
-// (CORE0_WFI_PLAY_US while playing / CORE0_WFI_IDLE_US while idle) without
-// changing the 500ms housekeeping behavior.
+static bool idle_clock_down = false; // HIGH_POWER but LP settings applied (idle)
 
 // タイマー割り込み
-static struct repeating_timer timer0; // デジタルフィルタ演算を割り込みでトリガする
+static struct repeating_timer timer0; // __wfi()から定期的に復帰する
 
 // Dynamic timer0 period + activity tracking for low-power idle
-static volatile uint32_t core0_timer_period_us = TIMER0_US;
-static volatile uint64_t last_audio_time_us = UINT64_C(0);
-static volatile uint64_t next_housekeeping_us = UINT64_C(0);
+// The period varies dynamically (CORE0_WFI_PLAY_US while playing /
+// CORE0_WFI_IDLE_US while idle). Housekeeping cadence is enforced by an
+// absolute-time gate (CORE0_HOUSEKEEPING_US), so it is always 500ms.
+static uint32_t core0_timer_period_us = TIMER0_US;
+static uint64_t last_audio_time_us = UINT64_C(0);
+static uint64_t next_housekeeping_us = UINT64_C(0);
 
 // ring buffer
 RINGBUFFER buffer_ep_Lch;
@@ -53,43 +50,72 @@ I2C_RINGBUFFER i2c_ringbuffer0;
 
 // Audio State
 AUDIO_STATE audio_state;
+uint32_t active_freq = AUDIO_INITIAL_FREQ;
 uint32_t now_playing = UINT32_C(0);
 static uint32_t now_playing_old = UINT32_C(0);
 static bool is_cleared_buffer = false;
 
 // I2C送信インターバル
-static volatile absolute_time_t time_start_i2c_transfer = UINT64_C(0);
+static absolute_time_t time_start_i2c_transfer = UINT64_C(0);
 
-static bool core0_timer_callback(struct repeating_timer *t);
-
-void cancel_timer0(void) {
-    cancel_repeating_timer(&timer0);
-}
-
-void restart_timer0(void) {
-    add_repeating_timer_us(-(int64_t)core0_timer_period_us, core0_timer_callback, NULL, &timer0);
+// 処理はメインループで行うので、割り込みを起こすだけでよい
+static bool core0_timer_callback(__unused struct repeating_timer *t) {
+    return true;
 }
 
 // Change timer0's period at runtime. Re-arms the timer only on actual changes,
 // so calling this every loop iteration is cheap.
-// NOTE: cancel/restart must be atomic here. renew_clock() (called from the
-// timer0 ISR and from the USB control ISR) also does cancel_timer0() +
-// restart_timer0(); without this critical section, an ISR firing between our
-// cancel and restart could leave timer0 registered twice and corrupt the
-// repeating-timer list.
+// NOTE: cancel/restart must be atomic here: the timer ISR reads timer0 until
+// the cancellation is processed.
 static void core0_timer_set_period(uint32_t period_us) {
     if (period_us == UINT32_C(0) || period_us == core0_timer_period_us) {
         return;
     }
     uint32_t save = save_and_disable_interrupts();
     core0_timer_period_us = period_us;
-    cancel_timer0();
-    restart_timer0();
+    cancel_repeating_timer(&timer0);
+    add_repeating_timer_us(-(int64_t)core0_timer_period_us, core0_timer_callback, NULL, &timer0);
     restore_interrupts(save);
 }
 
-// アップサンプリング処理のタイミングをセットする
-static bool __not_in_flash_func(core0_timer_callback)(__unused struct repeating_timer *t) {
+// Core1を止めて、溜まっているデータとフィルタの状態をクリアする
+// 戻った時点でCore1は止まっているので、周波数やクロックを変更してからcore1_resumeを呼ぶ
+static void pause_core1_and_clear_audio(void) {
+    // Core1が止まるのを待つ間に届いたデータを捨てないように、先にクリアする
+    // USBの割り込みと競合しないように、割り込みを禁止する
+    uint32_t save = save_and_disable_interrupts();
+    clear_ringbuffer(&buffer_ep_Lch);
+    clear_ringbuffer(&buffer_ep_Rch);
+    restore_interrupts(save);
+
+    core1_pause();
+    clear_ringbuffer(&buffer_upsr_data_Lch_0);
+    clear_ringbuffer(&buffer_upsr_data_Rch_0);
+    clear_bq_filter_delay();
+}
+
+// 周波数とパワーモードを変更する
+static void change_audio_config(uint32_t freq, bool is_high_power) {
+    if (USE_ESS_DAC && KIND_ESS_DAC == ES9038Q2M) {
+        ess_dac_mute();
+    }
+    pause_core1_and_clear_audio();
+    active_freq = freq;
+    is_high_power_mode = is_high_power;
+    renew_clock(is_high_power);
+    idle_clock_down = false;
+    core1_resume();
+}
+
+// 割り込みで受け付けた要求と、定期的な処理を行う
+static void core0_housekeeping(void) {
+    // ホストから要求された周波数に切り替える
+    uint32_t requested_freq = audio_state.freq;
+    if (requested_freq != active_freq) {
+        change_audio_config(requested_freq, is_high_power_mode);
+        last_audio_time_us = time_us_64(); // すぐに再生が始まるので、クロックを下げない
+    }
+
     // ES9038Q2Mの周波数切り替え時のノイズ対策
     if (USE_ESS_DAC && KIND_ESS_DAC == ES9038Q2M && get_ess_dac_mute()) {
         if (enable_output) {
@@ -101,63 +127,33 @@ static bool __not_in_flash_func(core0_timer_callback)(__unused struct repeating_
     }
 
     // Absolute-time gate: housekeeping runs every CORE0_HOUSEKEEPING_US
-    // (500ms, identical to the original 2000 ticks * 250us) regardless of
-    // the current dynamic timer period.
+    // (500ms) regardless of the current dynamic timer period.
     uint64_t now_us = time_us_64();
-    if ((int64_t)(now_us - next_housekeeping_us) >= INT64_C(0)) {
-        next_housekeeping_us = now_us + CORE0_HOUSEKEEPING_US;
-        // パワーモード切り替え
-        if ((gpio_get(POWER_MODE_SWITCH_PIN) || ALWAYS_HIGH_POWER) && (!ALWAYS_LOW_POWER)) {
-            // HiPowerMode
-            if (!is_high_power_mode) {
-                is_high_power_mode = true;
-                if (USE_ESS_DAC && KIND_ESS_DAC == ES9038Q2M) {
-                    ess_dac_mute();
-                }
-                clear_ringbuffer(&buffer_ep_Lch);
-                clear_ringbuffer(&buffer_ep_Rch);
-                clear_ringbuffer(&buffer_upsr_data_Lch_0);
-                clear_ringbuffer(&buffer_upsr_data_Rch_0);
-                clear_bq_filter_delay();
-                renew_clock(is_high_power_mode);
-            }
-        } else {
-            // LoPowerMode
-            if (is_high_power_mode) {
-                is_high_power_mode = false;
-                if (USE_ESS_DAC && KIND_ESS_DAC == ES9038Q2M) {
-                    ess_dac_mute();
-                }
-                clear_ringbuffer(&buffer_ep_Lch);
-                clear_ringbuffer(&buffer_ep_Rch);
-                clear_ringbuffer(&buffer_upsr_data_Lch_0);
-                clear_ringbuffer(&buffer_upsr_data_Rch_0);
-                clear_bq_filter_delay();
-                renew_clock(is_high_power_mode);
-            }
-        }
-
-        gpio_put(ONBOARD_LED_PIN, is_high_power_mode);
-
-        // 再生停止時にアップサンプリングフラグとバッファをクリアする
-        if ((now_playing == now_playing_old) && (!is_cleared_buffer)) {
-            clear_ringbuffer(&buffer_ep_Lch);
-            clear_ringbuffer(&buffer_ep_Rch);
-            clear_ringbuffer(&buffer_upsr_data_Lch_0);
-            clear_ringbuffer(&buffer_upsr_data_Rch_0);
-            // clear_i2c_ringbuffer(&i2c_ringbuffer0);
-            clear_bq_filter_delay();
-            // i2c_dma_stop_and_clear();
-            renew_clock(is_high_power_mode);
-            now_playing = UINT32_C(0);
-            is_cleared_buffer = true;
-        } else if (now_playing != now_playing_old) {
-            is_cleared_buffer = false;
-        }
-
-        now_playing_old = now_playing;
+    if ((int64_t)(now_us - next_housekeeping_us) < INT64_C(0)) {
+        return;
     }
-    return true;
+    next_housekeeping_us = now_us + CORE0_HOUSEKEEPING_US;
+
+    // パワーモード切り替え
+    bool is_high_power =
+        (gpio_get(POWER_MODE_SWITCH_PIN) || ALWAYS_HIGH_POWER) && (!ALWAYS_LOW_POWER);
+    if (is_high_power != is_high_power_mode) {
+        change_audio_config(active_freq, is_high_power);
+    }
+
+    gpio_put(ONBOARD_LED_PIN, is_high_power);
+
+    // 再生停止時にアップサンプリングフラグとバッファをクリアする
+    uint32_t now_playing_new = now_playing;
+    if ((now_playing_new == now_playing_old) && (!is_cleared_buffer)) {
+        pause_core1_and_clear_audio();
+        core1_resume();
+        is_cleared_buffer = true;
+    } else if (now_playing_new != now_playing_old) {
+        is_cleared_buffer = false;
+    }
+
+    now_playing_old = now_playing_new;
 }
 
 int main(void) {
@@ -218,10 +214,15 @@ int main(void) {
         sleep_ms(UINT32_C(10));
     }
 
-    // アップサンプリング処理用Timer割り込みをアタッチする
+    // アップサンプリングフィルタを初期化する
+    init_upsampling_filter();
+
+    // Core0の__wfi()復帰用Timer割り込みをアタッチする
     add_repeating_timer_us(-TIMER0_US, core0_timer_callback, NULL, &timer0);
 
     // Core1を起動する Core1ではI2S出力処理をしている
+    // ここまでの初期化がCore1から見えることを保証する
+    __dmb();
     multicore_launch_core1(core1_main);
 
     // Activate DAC
@@ -235,8 +236,6 @@ int main(void) {
         ess_dac_i2c_setup();
         initialize_i2c_ringbuffer(SIZE_I2C_RINGBUFFER, &i2c_ringbuffer0);
     }
-    // アップサンプリングフィルタを初期化する
-    init_upsampling_filter();
 
     usb_sound_card_init();
     sleep_ms(UINT32_C(100));
@@ -245,6 +244,8 @@ int main(void) {
 
     while (true) {
         // watchdog_update();
+
+        core0_housekeeping();
 
         // Idle clock-down state machine (HIGH_POWER mode only).
         // MUST run before upsampling: any pending work restores the original
@@ -265,12 +266,11 @@ int main(void) {
                 want_down = false;
             }
 #endif
-            if (want_down && !idle_clock_down) {
-                idle_clock_down = true;
-                renew_clock_idle_down(true);
-            } else if (!want_down && idle_clock_down) {
-                idle_clock_down = false;
-                renew_clock_idle_down(false);
+            if (want_down != idle_clock_down) {
+                idle_clock_down = want_down;
+                core1_pause();
+                renew_clock_idle_down(want_down);
+                core1_resume();
             }
         }
 #endif

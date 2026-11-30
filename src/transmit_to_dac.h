@@ -12,10 +12,11 @@
 
 #include <pico/types.h>
 
+// 以下の関数は、Core1からだけ呼ぶ
 void init_i2s_interface(void);
 void reset_i2s_freq(void);
 void dma_tx_start(void);
-void dma_stop_and_clear(void);
+void stop_output(void);
 
 // Low-power idle support: shared output-running flag + quiesced predicate.
 // enable_output is written by Core1 (dma_tx_start) and read by Core0 (depop timing).

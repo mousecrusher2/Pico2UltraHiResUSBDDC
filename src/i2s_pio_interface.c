@@ -136,7 +136,7 @@ void I2S_freq_init(PIO pio, uint32_t sm, pio_sm_config *sm_config, uint32_t offs
     pio_sm_set_enabled(pio, sm, false);
 
     float div = (float)clock_get_hz(clk_sys)
-                / (float)((audio_state.freq * get_ratio_upsampling_core0(audio_state.freq)
+                / (float)((active_freq * get_ratio_upsampling_core0(active_freq)
                               * get_ratio_upsampling_core1())
                           << UINT32_C(7));
     sm_config_set_clkdiv(sm_config, div);

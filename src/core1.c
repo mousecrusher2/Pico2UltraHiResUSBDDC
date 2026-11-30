@@ -7,6 +7,7 @@
 
 #include "core1.h"
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -46,7 +47,45 @@ static int64_t core1_wake_callback(__unused alarm_id_t id, __unused void *user_d
     return INT64_C(0);
 }
 
+// Core0からの停止要求と、Core1が停止していることを示す応答
+static atomic_bool pause_requested = false;
+static atomic_bool is_paused = false;
+
+void core1_pause(void) {
+    atomic_store_explicit(&pause_requested, true, memory_order_release);
+    while (!atomic_load_explicit(&is_paused, memory_order_acquire)) {
+        tight_loop_contents();
+    }
+}
+
+void core1_resume(void) {
+    atomic_store_explicit(&pause_requested, false, memory_order_release);
+    // 次のcore1_pauseが、今回の応答を見て停止したと誤解しないように待つ
+    while (atomic_load_explicit(&is_paused, memory_order_acquire)) {
+        tight_loop_contents();
+    }
+}
+
+// Core0から要求されていれば、再開されるまで停止する
+static void pause_if_requested(void) {
+    if (!atomic_load_explicit(&pause_requested, memory_order_acquire)) {
+        return;
+    }
+
+    stop_output();
+    atomic_store_explicit(&is_paused, true, memory_order_release);
+    while (atomic_load_explicit(&pause_requested, memory_order_acquire)) {
+        tight_loop_contents();
+    }
+    // 周波数やCPUクロックが変わっているので、PIO分周率を再設定する
+    reset_i2s_freq();
+    atomic_store_explicit(&is_paused, false, memory_order_release);
+}
+
 _Noreturn void core1_main(void) {
+    // Core0がcore1_mainを起動するまでに行った初期化を見る
+    __dmb();
+
     // I2S初期化
     init_i2s_interface();
 
@@ -55,6 +94,8 @@ _Noreturn void core1_main(void) {
     }
 
     while (true) {
+        pause_if_requested();
+
         if (TEST_MODE) {
             gpio_put(TEST_PIN2, true);
         }

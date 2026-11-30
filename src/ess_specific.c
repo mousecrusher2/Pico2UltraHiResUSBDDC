@@ -34,11 +34,11 @@ static inline int16_t float_to_int16(float in) {
 
 void ess_dac_i2c_setup(void) {
     uint8_t i2cbuf[2] = {UINT8_C(0), UINT8_C(0)};
-    uint16_t ratio_core0 = get_ratio_upsampling_core0(audio_state.freq);
+    uint16_t ratio_core0 = get_ratio_upsampling_core0(active_freq);
     uint16_t ratio_core1 = get_ratio_upsampling_core1();
     // KIND_ESS_DACの設定によっては使われない
     // NOLINTNEXTLINE(clang-analyzer-deadcode.DeadStores)
-    uint32_t output_fs = audio_state.freq * ratio_core0 * ratio_core1;
+    uint32_t output_fs = active_freq * ratio_core0 * ratio_core1;
 
     if (KIND_ESS_DAC == ES9010K2M) {
         if (output_fs > UINT32_C(300000)) {

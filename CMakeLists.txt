@@ -91,12 +91,13 @@ pico_generate_pio_header(Pico2UltraHiResUSBDDC ${CMAKE_CURRENT_LIST_DIR}/src/i2s
 #pico_enable_stdio_usb(Pico2UltraHiResUSBDDC 0)
 
 # 外部のヘッダの警告を抑えるため、SYSTEMにする
-# pico-extrasはusb_deviceのリンクで-Iに追加されるが、-isystemにもあれば-Iは無視される
+# pico-extrasとpico_atomic(stdatomic.h)はリンクで-Iに追加されるが、-isystemにもあれば-Iは無視される
 target_include_directories(Pico2UltraHiResUSBDDC SYSTEM PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/external # lufa/AudioClassCommon.h
         ${CMAKE_CURRENT_LIST_DIR}/external/CMSIS/Core/Include
         ${CMAKE_CURRENT_LIST_DIR}/external/CMSIS/DSP/Include
         ${CMAKE_CURRENT_LIST_DIR}/external/pico-extras/src/rp2_common/usb_device/include
+        ${PICO_SDK_PATH}/src/rp2_common/pico_atomic/include
 )
 
 target_compile_definitions(Pico2UltraHiResUSBDDC PRIVATE

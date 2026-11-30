@@ -69,6 +69,34 @@ static inline void clear_dma_ch_state(void) {
     }
 }
 
+static void dma_stop_and_clear(void) {
+    // DMAを強制停止
+    for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
+        dma_channel_abort(dma_ch[i]);
+    }
+
+    // DMAステータスをリセット
+    dma_hw->ints0 = (UINT32_C(1) << dma_ch[0]) | (UINT32_C(1) << dma_ch[1]);
+
+    // FIFOバッファをクリア
+    pio_sm_clear_fifos(pio0, UINT32_C(0));
+
+    // Clear control state only.
+    // NOTE: previously this did memset(&dma_tx, 0, sizeof(DMA_TX_STRUCTURE)),
+    // i.e. zeroed the ~21KB of TX sample buffers as well. Since this function
+    // runs every idle iteration, that memset was wasteful. The buffers do not
+    // need zeroing: valid data is only read via tx_size, which is reset to 0
+    // below.
+    dma_tx.wp = UINT32_C(0);
+    dma_tx.rp = UINT32_C(0);
+    dma_tx.using = UINT32_C(0);
+    dma_tx.prev_write_length = UINT32_C(0);
+    for (uint32_t i = UINT32_C(0); i < DEPTH_DMA_TX_BUFFER; i++) {
+        dma_tx.data[i].tx_size = UINT32_C(0);
+    }
+    clear_dma_ch_state();
+}
+
 static inline uint32_t dma_tx_active_count(void) {
     uint32_t count = UINT32_C(0);
     for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
@@ -264,7 +292,6 @@ void __not_in_flash_func(dma_tx_start)(void) {
         pio_sm_restart(pio, sm);
         reset_i2s_freq();
     }
-    bool was_running = enable_output_prev;
     enable_output_prev = enable_output;
 
     if (enable_output) {
@@ -273,8 +300,8 @@ void __not_in_flash_func(dma_tx_start)(void) {
             uint32_t core1_block_len = upsampling_core1_get_block_len();
             int32_t max_in_len = (int32_t)(sizeof(from_core0_Lch) / sizeof(from_core0_Lch[0]));
             int32_t transmit_ref_size =
-                (int32_t)((float)(audio_state.freq * get_ratio_upsampling_core0(audio_state.freq))
-                          / 1000.0F * (CORE1_PROCESS_US / 1000.0F));
+                (int32_t)((float)(active_freq * get_ratio_upsampling_core0(active_freq)) / 1000.0F
+                          * (CORE1_PROCESS_US / 1000.0F));
             if (transmit_ref_size > max_in_len) {
                 transmit_ref_size = max_in_len;
             }
@@ -349,15 +376,9 @@ void __not_in_flash_func(dma_tx_start)(void) {
         }
         dma_tx_chain_service();
     } else {
-        // Keep tearing down the (already idle) DMA state every iteration while
-        // stopped, exactly like the original code did. This is NOT redundant:
-        // Core0's timer ISR can call renew_clock() -> dma_stop_and_clear()
-        // concurrently with this loop, and that race can leave dma_tx->using /
-        // wp / rp corrupted. Periodic re-clear reconciles the state so the
-        // next playback start always begins from a clean slate (without it:
-        // stop->play again = silent deadlock). Safe now that
-        // dma_stop_and_clear() is lightweight (no giant buffer memset).
-        (void)was_running;
+        // Keep the DMA state clean while stopped so that the next playback
+        // always starts from a clean slate. dma_stop_and_clear() is
+        // lightweight (no giant buffer memset).
         dma_stop_and_clear();
     }
 }
@@ -376,31 +397,9 @@ bool dma_tx_no_submit_pending(void) {
     return enable_output && (dma_tx.using >= SIZE_DMA_TX_BUF_STACK);
 }
 
-void dma_stop_and_clear(void) {
-    // DMAを強制停止
-    for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
-        dma_channel_abort(dma_ch[i]);
-    }
-
-    // DMAステータスをリセット
-    dma_hw->ints0 = (UINT32_C(1) << dma_ch[0]) | (UINT32_C(1) << dma_ch[1]);
-
-    // FIFOバッファをクリア
-    pio_sm_clear_fifos(pio0, UINT32_C(0));
-
-    // Clear control state only.
-    // NOTE: previously this did memset(&dma_tx, 0, sizeof(DMA_TX_STRUCTURE)),
-    // i.e. zeroed the ~21KB of TX sample buffers as well. Since this function
-    // runs every idle iteration (state reconciliation), that memset was both
-    // wasteful and the reason an earlier "call once" optimization broke
-    // playback restart. The buffers do not need zeroing: valid data is only
-    // read via tx_size, which is reset to 0 below.
-    dma_tx.wp = UINT32_C(0);
-    dma_tx.rp = UINT32_C(0);
-    dma_tx.using = UINT32_C(0);
-    dma_tx.prev_write_length = UINT32_C(0);
-    for (uint32_t i = UINT32_C(0); i < DEPTH_DMA_TX_BUFFER; i++) {
-        dma_tx.data[i].tx_size = UINT32_C(0);
-    }
-    clear_dma_ch_state();
+// 出力を止める 次にデータが溜まると、出力を再開する
+void stop_output(void) {
+    enable_output = false;
+    enable_output_prev = false;
+    dma_stop_and_clear();
 }

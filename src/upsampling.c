@@ -162,7 +162,7 @@ uint32_t upsampling_core1_get_block_len(void) {
         return UINT32_C(0);
     }
 
-    uint32_t freq_in = audio_state.freq * get_ratio_upsampling_core0(audio_state.freq);
+    uint32_t freq_in = active_freq * get_ratio_upsampling_core0(active_freq);
     uint32_t freq_out = freq_in * ratio;
     if (freq_out == UINT32_C(1536000)) {
         return UINT32_C(0);
@@ -195,12 +195,12 @@ static float fft_output_R[FFT_FIR_MAX_OUTPUT];
 
 void __not_in_flash_func(upsampling_process_core0)(void) {
     int32_t size_buf = get_size_using(&buffer_ep_Lch);
-    uint16_t ratio = get_ratio_upsampling_core0(audio_state.freq);
+    uint16_t ratio = get_ratio_upsampling_core0(active_freq);
     uint32_t save;
     const FFT_FIR_PROFILE *profile;
     bool is_44k1_family =
-        (audio_state.freq == UINT32_C(44100) || audio_state.freq == UINT32_C(88200)
-            || audio_state.freq == UINT32_C(176400));
+        (active_freq == UINT32_C(44100) || active_freq == UINT32_C(88200)
+            || active_freq == UINT32_C(176400));
 
     if (size_buf <= INT32_C(0)) {
         return;
@@ -231,7 +231,7 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
 
     if (stage1_ratio > UINT16_C(0)) {
         const FFT_FIR_PROFILE *profile_stage1 =
-            fft_fir_core0_select_profile(audio_state.freq, stage1_ratio, is_high_power_mode);
+            fft_fir_core0_select_profile(active_freq, stage1_ratio, is_high_power_mode);
         if (profile_stage1 == NULL) {
             goto single_stage;
         }
@@ -308,7 +308,7 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
     }
 
 single_stage:
-    profile = fft_fir_core0_select_profile(audio_state.freq, ratio, is_high_power_mode);
+    profile = fft_fir_core0_select_profile(active_freq, ratio, is_high_power_mode);
     if (profile == NULL) {
         return;
     }
@@ -362,7 +362,7 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
         goto fallback_iir;
     }
 
-    uint32_t freq_in = audio_state.freq * get_ratio_upsampling_core0(audio_state.freq);
+    uint32_t freq_in = active_freq * get_ratio_upsampling_core0(active_freq);
 #if CORE1_FIR_MODE == CORE1_FIR_MODE_POLYPHASE
     if (ratio == UINT16_C(2)) {
         const CORE1_POLY_PROFILE *profile = NULL;
@@ -406,8 +406,8 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
     }
 #elif CORE1_FIR_MODE == CORE1_FIR_MODE_HALF_BAND
     bool is_44k1_family =
-        (audio_state.freq == UINT32_C(44100) || audio_state.freq == UINT32_C(88200)
-            || audio_state.freq == UINT32_C(176400));
+        (active_freq == UINT32_C(44100) || active_freq == UINT32_C(88200)
+            || active_freq == UINT32_C(176400));
     if (ratio == UINT16_C(2) && freq_in >= UINT32_C(352800)) {
         const float *hb_even =
             is_44k1_family ? fft_fir_halfband_even_44_hi : fft_fir_halfband_even_48_hi;
