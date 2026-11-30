@@ -11,10 +11,10 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "pico/stdlib.h"
-#include "hardware/dma.h"
-#include "hardware/pio.h"
-#include "hardware/sync.h"
+#include <pico/stdlib.h>
+#include <hardware/dma.h>
+#include <hardware/pio.h>
+#include <hardware/sync.h>
 
 #include "common.h"
 #include "i2s_pio_interface.h"

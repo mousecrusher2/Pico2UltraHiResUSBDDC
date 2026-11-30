@@ -89,7 +89,6 @@ pico_generate_pio_header(Pico2UltraHiResUSBDDC ${CMAKE_CURRENT_LIST_DIR}/src/i2s
 
 target_include_directories(Pico2UltraHiResUSBDDC PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/external # lufa/AudioClassCommon.h
-        ${CMAKE_CURRENT_LIST_DIR}/src
         ${CMAKE_CURRENT_LIST_DIR}/external/CMSIS/Core/Include
         ${CMAKE_CURRENT_LIST_DIR}/external/CMSIS/DSP/Include
 )

@@ -11,8 +11,8 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "pico.h"
-#include "hardware/sync.h"
+#include <pico.h>
+#include <hardware/sync.h>
 
 #include "common.h"
 #include "fft_fir_coef.h"

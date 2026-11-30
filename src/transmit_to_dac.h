@@ -10,7 +10,7 @@
 
 #include <stdbool.h>
 
-#include "pico/types.h"
+#include <pico/types.h>
 
 void init_i2s_interface(void);
 void reset_i2s_freq(void);

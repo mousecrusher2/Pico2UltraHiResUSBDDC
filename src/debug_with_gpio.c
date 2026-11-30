@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "pico/stdlib.h"
+#include <pico/stdlib.h>
 
 static uint8_t gpio_assignment[4] = {0};
 static volatile uint32_t offtime = 10;

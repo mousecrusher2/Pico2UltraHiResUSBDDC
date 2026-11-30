@@ -10,11 +10,11 @@
 #include <math.h>
 #include <stdbool.h>
 
-#include "pico/stdlib.h"
-#include "hardware/clocks.h"
-#include "hardware/i2c.h"
-#include "hardware/timer.h"
-#include "hardware/vreg.h"
+#include <pico/stdlib.h>
+#include <hardware/clocks.h>
+#include <hardware/i2c.h>
+#include <hardware/timer.h>
+#include <hardware/vreg.h>
 
 #include "ess_specific.h"
 #include "nonblocking_i2c.h"

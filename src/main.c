@@ -8,12 +8,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "pico/multicore.h"
-#include "pico/stdlib.h"
-#include "hardware/clocks.h"
-#include "hardware/sync.h"
-#include "hardware/timer.h"
-#include "hardware/vreg.h"
+#include <pico/multicore.h>
+#include <pico/stdlib.h>
+#include <hardware/clocks.h>
+#include <hardware/sync.h>
+#include <hardware/timer.h>
+#include <hardware/vreg.h>
 
 #include "common.h"
 #include "core1.h"

@@ -10,8 +10,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "pico/stdlib.h"
-#include "hardware/sync.h"
+#include <pico/stdlib.h>
+#include <hardware/sync.h>
 
 #include "common.h"
 #include "transmit_to_dac.h"

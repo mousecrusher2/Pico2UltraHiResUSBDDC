@@ -11,8 +11,8 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "pico.h"
-#include "arm_math.h"
+#include <pico.h>
+#include <arm_math.h>
 
 #include "fft_fir_coef.h"
 

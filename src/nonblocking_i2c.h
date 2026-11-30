@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "hardware/i2c.h"
+#include <hardware/i2c.h>
 
 #include "common.h"
 

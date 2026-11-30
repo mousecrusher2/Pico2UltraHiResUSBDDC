@@ -11,10 +11,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "pico.h"
-#include "pico/usb_device.h"
-#include "arm_math.h"
-#include "lufa/AudioClassCommon.h"
+#include <pico.h>
+#include <pico/usb_device.h>
+#include <arm_math.h>
+#include <lufa/AudioClassCommon.h>
 
 #include "common.h"
 #include "ess_specific.h"

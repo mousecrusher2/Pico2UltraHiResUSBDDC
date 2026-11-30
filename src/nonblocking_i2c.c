@@ -13,10 +13,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "pico.h"
-#include "hardware/dma.h"
-#include "hardware/i2c.h"
-#include "hardware/irq.h"
+#include <pico.h>
+#include <hardware/dma.h>
+#include <hardware/i2c.h>
+#include <hardware/irq.h>
 
 static bool is_transferring_data;
 static i2c_hw_t *i2c_hw;

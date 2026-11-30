@@ -8,7 +8,7 @@
 #ifndef _I2S_PIO_INTERFACE_H_
 #define _I2S_PIO_INTERFACE_H_
 
-#include "hardware/pio.h"
+#include <hardware/pio.h>
 
 void I2S_16bit_program_init(PIO pio, uint sm, uint data_pin, uint sideset_base, uint freq, pio_sm_config *sm_config_out, uint *offset_out);
 void I2S_32bit_program_init(PIO pio, uint sm, uint data_pin, uint sideset_base, uint freq, pio_sm_config *sm_config_out, uint *offset_out);

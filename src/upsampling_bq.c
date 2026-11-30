@@ -12,8 +12,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#include "pico.h"
-#include "arm_math.h"
+#include <pico.h>
+#include <arm_math.h>
 
 #include "upsampling.h"
 
