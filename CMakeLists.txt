@@ -34,26 +34,26 @@ project(Pico2UltraHiResUSBDDC C CXX ASM)
 
 # 同梱のpico-extrasを使う (pico_sdk_init()より前に追加する必要がある)
 # pico-extras自身がビルドディレクトリのpico_extrasに出力するため、出力先を揃える
-add_subdirectory(pico-extras pico_extras)
+add_subdirectory(external/pico-extras pico_extras)
 
 # Initialise the Raspberry Pi Pico SDK
 pico_sdk_init()
 
 # CMSIS-DSPは使う関数のソースだけをビルドする
 set(CMSIS_DSP_SOURCES
-        CMSIS/DSP/Source/BasicMathFunctions/arm_add_f32.c
-        CMSIS/DSP/Source/BasicMathFunctions/arm_scale_f32.c
-        CMSIS/DSP/Source/CommonTables/arm_common_tables.c
-        CMSIS/DSP/Source/CommonTables/arm_const_structs.c
-        CMSIS/DSP/Source/ComplexMathFunctions/arm_cmplx_mult_cmplx_f32.c
-        CMSIS/DSP/Source/FilteringFunctions/arm_biquad_cascade_df1_f32.c
-        CMSIS/DSP/Source/FilteringFunctions/arm_biquad_cascade_df1_init_f32.c
-        CMSIS/DSP/Source/TransformFunctions/arm_bitreversal2.c
-        CMSIS/DSP/Source/TransformFunctions/arm_cfft_f32.c
-        CMSIS/DSP/Source/TransformFunctions/arm_cfft_init_f32.c
-        CMSIS/DSP/Source/TransformFunctions/arm_cfft_radix8_f32.c
-        CMSIS/DSP/Source/TransformFunctions/arm_rfft_fast_f32.c
-        CMSIS/DSP/Source/TransformFunctions/arm_rfft_fast_init_f32.c
+        external/CMSIS/DSP/Source/BasicMathFunctions/arm_add_f32.c
+        external/CMSIS/DSP/Source/BasicMathFunctions/arm_scale_f32.c
+        external/CMSIS/DSP/Source/CommonTables/arm_common_tables.c
+        external/CMSIS/DSP/Source/CommonTables/arm_const_structs.c
+        external/CMSIS/DSP/Source/ComplexMathFunctions/arm_cmplx_mult_cmplx_f32.c
+        external/CMSIS/DSP/Source/FilteringFunctions/arm_biquad_cascade_df1_f32.c
+        external/CMSIS/DSP/Source/FilteringFunctions/arm_biquad_cascade_df1_init_f32.c
+        external/CMSIS/DSP/Source/TransformFunctions/arm_bitreversal2.c
+        external/CMSIS/DSP/Source/TransformFunctions/arm_cfft_f32.c
+        external/CMSIS/DSP/Source/TransformFunctions/arm_cfft_init_f32.c
+        external/CMSIS/DSP/Source/TransformFunctions/arm_cfft_radix8_f32.c
+        external/CMSIS/DSP/Source/TransformFunctions/arm_rfft_fast_f32.c
+        external/CMSIS/DSP/Source/TransformFunctions/arm_rfft_fast_init_f32.c
 )
 
 # Add executable. Default name is the project name, version 0.1
@@ -88,10 +88,10 @@ pico_generate_pio_header(Pico2UltraHiResUSBDDC ${CMAKE_CURRENT_LIST_DIR}/src/i2s
 #pico_enable_stdio_usb(Pico2UltraHiResUSBDDC 0)
 
 target_include_directories(Pico2UltraHiResUSBDDC PRIVATE
-        ${CMAKE_CURRENT_LIST_DIR} # lufa/AudioClassCommon.h
+        ${CMAKE_CURRENT_LIST_DIR}/external # lufa/AudioClassCommon.h
         ${CMAKE_CURRENT_LIST_DIR}/src
-        ${CMAKE_CURRENT_LIST_DIR}/CMSIS/Core/Include
-        ${CMAKE_CURRENT_LIST_DIR}/CMSIS/DSP/Include
+        ${CMAKE_CURRENT_LIST_DIR}/external/CMSIS/Core/Include
+        ${CMAKE_CURRENT_LIST_DIR}/external/CMSIS/DSP/Include
 )
 
 target_compile_definitions(Pico2UltraHiResUSBDDC PRIVATE
