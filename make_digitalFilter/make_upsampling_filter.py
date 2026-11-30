@@ -154,8 +154,8 @@ def make_impulse(spec: FilterSpec) -> tuple[np.ndarray, np.ndarray]:
 
 
 def show_grid(ax: plt.Axes) -> None:
-    ax.grid(True, "major", linestyle="-", linewidth=0.7)
-    ax.grid(True, "minor", "x", linestyle="-", linewidth=0.3)
+    ax.grid(visible=True, which="major", linestyle="-", linewidth=0.7)
+    ax.grid(visible=True, which="minor", axis="x", linestyle="-", linewidth=0.3)
 
 
 def plot_impulse_response(t: np.ndarray, y: np.ndarray) -> None:

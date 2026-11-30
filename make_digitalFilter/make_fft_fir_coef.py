@@ -4,6 +4,8 @@ import re
 import sys
 from dataclasses import dataclass
 
+import matplotlib as mpl
+import matplotlib.pyplot as plt
 import numpy as np
 from scipy import signal
 
@@ -681,7 +683,7 @@ def compute_response(group: dict) -> list:
     return responses
 
 
-def plot_response_group(group: dict, plt):
+def plot_response_group(group: dict):
     fig, axes = plt.subplots(2, 2, figsize=(12, 7), sharex="col", tight_layout=True)
     ax_gain, ax_gain_zoom = axes[0, 0], axes[0, 1]
     ax_phase, ax_phase_zoom = axes[1, 0], axes[1, 1]
@@ -708,11 +710,11 @@ def plot_response_group(group: dict, plt):
     for ax in (ax_gain, ax_gain_zoom):
         ax.set_ylim(-200, 10)
         ax.set_ylabel("Gain [dB]")
-        ax.grid(True, which="both", lw=0.3)
+        ax.grid(visible=True, which="both", lw=0.3)
     for ax in (ax_phase, ax_phase_zoom):
         ax.set_ylabel("Phase [deg]")
         ax.set_xlabel("Frequency [Hz]")
-        ax.grid(True, which="both", lw=0.3)
+        ax.grid(visible=True, which="both", lw=0.3)
     for ax in (ax_gain_zoom, ax_phase_zoom):
         ax.set_xlim(0, zoom_stop)
 
@@ -773,23 +775,13 @@ def plot_filters(profiles: list, poly_profiles: list, halfbands: dict, args) -> 
     if not (args.plot or args.save_fig):
         return
 
-    try:
-        import matplotlib
-
-        if not args.plot:
-            matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-    except ImportError:
-        print(
-            "matplotlib is not installed; skipping plots (pip install matplotlib)",
-            file=sys.stderr,
-        )
-        return
+    if not args.plot:
+        mpl.use("Agg")
 
     if args.save_fig:
         os.makedirs(args.save_fig, exist_ok=True)
     for i, group in enumerate(groups):
-        fig = plot_response_group(group, plt)
+        fig = plot_response_group(group)
         if args.save_fig:
             path = os.path.join(
                 args.save_fig, sanitize_filename(group["label"]) + ".png"
