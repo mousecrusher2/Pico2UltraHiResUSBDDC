@@ -1,13 +1,21 @@
 import argparse
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy import signal
+
+if TYPE_CHECKING:
+    import numpy.typing as npt
+    from matplotlib.figure import Figure
+
+type FloatArray = npt.NDArray[np.float64]
+type Float32Array = npt.NDArray[np.float32]
 
 
 # Block partition presets for FFT convolution (phase taps are processed in blocks).
@@ -63,13 +71,13 @@ class Halfband:
     fs_out: float
     f_pass: float
     f_stop: float
-    even_taps: np.ndarray
+    even_taps: Float32Array
     center: float
     center_index: int
     taps_count: int
     beta: float
     stop_att: float
-    taps: np.ndarray
+    taps: FloatArray
 
 
 @dataclass
@@ -102,6 +110,52 @@ class Spec:
     @property
     def max_tail_parts(self) -> int:
         return self.block.max_tail_parts
+
+
+@dataclass(frozen=True, eq=False)
+class FftProfile:
+    spec: Spec
+    suffix: str
+    name_prefix: str
+    taps: FloatArray
+    head_fft_len: int
+    head_block_len: int
+    head_parts: int
+    tail_fft_len: int
+    tail_block_len: int
+    tail_parts: int
+    taps_count: int
+    phase_len: int
+    input_len: int
+    stop_att: float
+    head_h_fft: Float32Array
+    tail_h_fft: Float32Array
+    dc_gain: float
+    gain_ratio: float
+
+
+@dataclass(frozen=True, eq=False)
+class PolyProfile:
+    spec: Spec
+    suffix: str
+    taps: FloatArray
+    taps_count: int
+    phase_len: int
+    stop_att: float
+    even_taps: Float32Array
+    odd_taps: Float32Array
+    dc_gain: float
+    gain_ratio: float
+
+
+# Filters drawn in the same figure (variants: suffix -> taps)
+@dataclass(frozen=True, eq=False)
+class PlotGroup:
+    label: str
+    fs_out: float
+    f_pass: float
+    f_stop: float
+    variants: dict[str, FloatArray] = field(default_factory=dict)
 
 
 # Core0 upsampling filters.
@@ -185,7 +239,7 @@ def align_to_multiple(value: int, step: int) -> int:
     return value + (step - (value % step))
 
 
-def measure_stop_atten_db(taps: np.ndarray, fs_out: float, f_stop: float) -> float:
+def measure_stop_atten_db(taps: FloatArray, fs_out: float, f_stop: float) -> float:
     w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=fs_out)
     stop_mask = w >= f_stop
     if not np.any(stop_mask):
@@ -194,11 +248,11 @@ def measure_stop_atten_db(taps: np.ndarray, fs_out: float, f_stop: float) -> flo
     dc_gain = abs(np.sum(taps))
     if stop_mag <= 0:
         return 999.0
-    return 20.0 * np.log10(dc_gain / stop_mag)
+    return float(20.0 * np.log10(dc_gain / stop_mag))
 
 
 def find_half_gain_freq_db(
-    taps: np.ndarray, fs_out: float, f_from: float, f_to: float
+    taps: FloatArray, fs_out: float, f_from: float, f_to: float
 ) -> float | None:
     w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=fs_out)
     mask = (w >= f_from) & (w <= f_to)
@@ -227,7 +281,7 @@ def remez_guard_hz(fs_out: float, taps_count: int, band_span: float) -> float:
 
 
 def remez_stop_atten_db(
-    taps: np.ndarray, fs_out: float, f_stop: float, taps_count: int
+    taps: FloatArray, fs_out: float, f_stop: float, taps_count: int
 ) -> float:
     w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=fs_out)
     span = fs_out / 2.0 - f_stop
@@ -240,11 +294,11 @@ def remez_stop_atten_db(
     dc_gain = abs(np.sum(taps))
     if stop_mag <= 0 or dc_gain <= 0:
         return 999.0
-    return 20.0 * np.log10(dc_gain / stop_mag)
+    return float(20.0 * np.log10(dc_gain / stop_mag))
 
 
 def remez_pass_ripple_db(
-    taps: np.ndarray, fs_out: float, f_pass: float, taps_count: int
+    taps: FloatArray, fs_out: float, f_pass: float, taps_count: int
 ) -> float:
     w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=fs_out)
     mask = (w >= 0.0) & (w <= f_pass - remez_guard_hz(fs_out, taps_count, f_pass))
@@ -267,7 +321,7 @@ def remez_design(
     up_ratio: int,
     atten_db: float,
     max_taps: int,
-) -> tuple[np.ndarray, float] | None:
+) -> tuple[FloatArray, float] | None:
     # Parks-McClellan optimal design: band edges are taken from the spec
     # exactly, so the transition band lands where it was configured.
     # Passband/stopband deviations are weighted equally (delta_p = delta_s),
@@ -302,7 +356,7 @@ def remez_design(
 
 def prewarp_firwin(
     taps_count: int, fs_out: float, f_pass: float, f_stop: float, beta: float
-) -> np.ndarray:
+) -> FloatArray:
     # The firwin cutoff is the -6 dB point of the response, i.e. the center of
     # the transition band, while the spec defines the passband/stopband edges.
     # Pre-warp the cutoff with a bisection so that the measured half-gain
@@ -335,7 +389,7 @@ def window_design(
     up_ratio: int,
     atten_db: float,
     max_taps: int,
-) -> tuple[np.ndarray, float] | None:
+) -> tuple[FloatArray, float] | None:
     # Fallback design path: Kaiser window method with pre-warped cutoff,
     # scanning the tap count up to the block-length budget.
     width = f_stop - f_pass
@@ -344,7 +398,7 @@ def window_design(
     taps_guess = align_to_multiple(max(2, int(taps_guess)), up_ratio)
     taps_guess = min(taps_guess, max_taps)
 
-    best = None
+    best: tuple[FloatArray, float] | None = None
     for taps_count in range(taps_guess, max_taps + 1, up_ratio):
         taps = prewarp_firwin(taps_count, fs_out, f_pass, f_stop, beta)
         taps = taps * up_ratio
@@ -364,7 +418,7 @@ def design_lowpass(
     up_ratio: int,
     atten_db: float,
     max_taps: int,
-) -> tuple[np.ndarray, float] | None:
+) -> tuple[FloatArray, float] | None:
     result = remez_design(fs_out, f_pass, f_stop, up_ratio, atten_db, max_taps)
     if result is not None:
         taps, stop_att = result
@@ -374,7 +428,7 @@ def design_lowpass(
     return window_design(fs_out, f_pass, f_stop, up_ratio, atten_db, max_taps)
 
 
-def design_filter(spec: Spec, atten_db: float) -> tuple[np.ndarray, float] | None:
+def design_filter(spec: Spec, atten_db: float) -> tuple[FloatArray, float] | None:
     max_phase_len = max(spec.head_block_len, spec.tail_block_len * spec.max_tail_parts)
     max_taps = spec.up_ratio * max_phase_len
     return design_lowpass(
@@ -384,13 +438,15 @@ def design_filter(spec: Spec, atten_db: float) -> tuple[np.ndarray, float] | Non
 
 def design_polyphase_filter(
     spec: Spec, atten_db: float, max_taps: int
-) -> tuple[np.ndarray, float] | None:
+) -> tuple[FloatArray, float] | None:
     return design_lowpass(
         spec.fs_out, spec.f_pass, spec.f_stop, spec.up_ratio, atten_db, max_taps
     )
 
 
-def pack_rfft(H: np.ndarray, fft_len: int) -> np.ndarray:
+def pack_rfft(
+    H: npt.NDArray[np.complex64 | np.complex128], fft_len: int
+) -> Float32Array:
     packed = np.zeros(fft_len, dtype=np.float32)
     packed[0] = H[0].real.astype(np.float32)
     packed[1] = H[-1].real.astype(np.float32)
@@ -401,7 +457,9 @@ def pack_rfft(H: np.ndarray, fft_len: int) -> np.ndarray:
     return packed
 
 
-def build_partition_fft(phase_taps: np.ndarray, block_len: int, fft_len: int) -> tuple:
+def build_partition_fft(
+    phase_taps: FloatArray | Float32Array, block_len: int, fft_len: int
+) -> tuple[Float32Array, int]:
     parts = int(np.ceil(phase_taps.shape[0] / block_len))
     if parts <= 0:
         parts = 1
@@ -418,8 +476,8 @@ def build_partition_fft(phase_taps: np.ndarray, block_len: int, fft_len: int) ->
 
 
 def build_head_tail_fft(
-    taps: np.ndarray, up_ratio: int, head_block_len: int, tail_block_len: int
-) -> tuple:
+    taps: FloatArray, up_ratio: int, head_block_len: int, tail_block_len: int
+) -> tuple[Float32Array, Float32Array, int]:
     phase_len = taps.shape[0] // up_ratio
     if phase_len <= 0:
         raise ValueError("phase length must be positive")
@@ -445,14 +503,14 @@ def build_head_tail_fft(
             tail_taps = phase_taps[head_block_len:]
             if tail_taps.shape[0] != tail_len:
                 raise ValueError("tail length mismatch")
-            tail_taps = np.concatenate(
+            padded_tail_taps = np.concatenate(
                 [
                     np.zeros(head_block_len, dtype=np.float32),
                     tail_taps.astype(np.float32),
                 ]
             )
             tail_part, parts = build_partition_fft(
-                tail_taps, tail_block_len, tail_fft_len
+                padded_tail_taps, tail_block_len, tail_fft_len
             )
             if parts != tail_parts:
                 raise ValueError("tail parts mismatch")
@@ -474,7 +532,7 @@ def design_halfband(
     # halfband structure work), so the measured attenuation is verified and
     # the tap count / beta are grown until the configured stop attenuation is
     # actually achieved.
-    best = None
+    best: tuple[FloatArray, int, float] | None = None
     taps_guess = signal.kaiserord(atten_db, (f_stop - f_pass) / (fs_out / 2.0))[0]
     taps = max(7, int(taps_guess))
     if taps % 2 == 0:
@@ -487,36 +545,30 @@ def design_halfband(
         taps_fir = signal.firwin(taps, fs_out / 4.0, window=("kaiser", beta), fs=fs_out)
         taps_fir *= 2.0
         stop_att = measure_stop_atten_db(taps_fir, fs_out, f_stop)
-        if best is None or stop_att > best["stop_att"]:
-            best = {
-                "taps_fir": taps_fir,
-                "taps": taps,
-                "beta": beta,
-                "stop_att": stop_att,
-            }
+        if best is None or stop_att > best[2]:
+            best = (taps_fir, taps, stop_att)
         if stop_att >= atten_db:
             break
         taps += 4
-    taps_fir = best["taps_fir"]
-    taps = best["taps"]
-    beta = best["beta"]
-    stop_att = best["stop_att"]
+    if best is None:
+        raise ValueError("halfband needs more taps than max_taps")
+    best_taps, taps_count, stop_att = best
     return Halfband(
         fs_out=fs_out,
         f_pass=f_pass,
         f_stop=f_stop,
-        even_taps=taps_fir[::2].astype(np.float32),
-        center=float(taps_fir[taps // 2]),
-        center_index=(taps - 3) // 4,
-        taps_count=taps,
+        even_taps=best_taps[::2].astype(np.float32),
+        center=float(best_taps[taps_count // 2]),
+        center_index=(taps_count - 3) // 4,
+        taps_count=taps_count,
         beta=beta,
         stop_att=stop_att,
-        taps=taps_fir,
+        taps=best_taps,
     )
 
 
 def calc_dc_gain(
-    head_h_fft: np.ndarray, tail_h_fft: np.ndarray, tail_parts: int
+    head_h_fft: Float32Array, tail_h_fft: Float32Array, tail_parts: int
 ) -> float:
     head_dc = np.sum(head_h_fft[:, :, 0], axis=1)
     tail_dc = np.zeros_like(head_dc)
@@ -525,7 +577,9 @@ def calc_dc_gain(
     return float(np.mean(head_dc + tail_dc))
 
 
-def format_c_array(values: np.ndarray, indent: str = "    ", per_line: int = 4) -> str:
+def format_c_array(
+    values: Float32Array, indent: str = "    ", per_line: int = 4
+) -> str:
     flat = values.flatten()
     lines = []
     for i in range(0, flat.shape[0], per_line):
@@ -535,7 +589,12 @@ def format_c_array(values: np.ndarray, indent: str = "    ", per_line: int = 4) 
     return ",\n".join(lines)
 
 
-def add_profiles(specs: list, name_prefix: str, profiles: list, maxima: dict) -> None:
+def add_profiles(
+    specs: list[Spec],
+    name_prefix: str,
+    profiles: list[FftProfile],
+    maxima: dict[str, int],
+) -> None:
     for spec in specs:
         for suffix, atten in (("hp", spec.atten_hp_db), ("lp", spec.atten_lp_db)):
             result = design_filter(spec, atten)
@@ -555,26 +614,26 @@ def add_profiles(specs: list, name_prefix: str, profiles: list, maxima: dict) ->
             dc_gain = calc_dc_gain(head_h_fft, tail_h_fft, tail_parts)
             gain_ratio = 1.0 / dc_gain if abs(dc_gain) > 1e-9 else 1.0
             profiles.append(
-                {
-                    "spec": spec,
-                    "suffix": suffix,
-                    "name_prefix": name_prefix,
-                    "taps": taps,
-                    "head_fft_len": head_fft_len,
-                    "head_block_len": spec.head_block_len,
-                    "head_parts": 1,
-                    "tail_fft_len": tail_fft_len,
-                    "tail_block_len": spec.tail_block_len,
-                    "tail_parts": tail_parts,
-                    "taps_count": taps_count,
-                    "phase_len": phase_len,
-                    "input_len": input_len,
-                    "stop_att": stop_att,
-                    "head_h_fft": head_h_fft,
-                    "tail_h_fft": tail_h_fft,
-                    "dc_gain": dc_gain,
-                    "gain_ratio": gain_ratio,
-                }
+                FftProfile(
+                    spec=spec,
+                    suffix=suffix,
+                    name_prefix=name_prefix,
+                    taps=taps,
+                    head_fft_len=head_fft_len,
+                    head_block_len=spec.head_block_len,
+                    head_parts=1,
+                    tail_fft_len=tail_fft_len,
+                    tail_block_len=spec.tail_block_len,
+                    tail_parts=tail_parts,
+                    taps_count=taps_count,
+                    phase_len=phase_len,
+                    input_len=input_len,
+                    stop_att=stop_att,
+                    head_h_fft=head_h_fft,
+                    tail_h_fft=tail_h_fft,
+                    dc_gain=dc_gain,
+                    gain_ratio=gain_ratio,
+                )
             )
             maxima["phase_len"] = max(maxima["phase_len"], phase_len)
             maxima["head_parts"] = max(maxima["head_parts"], 1)
@@ -590,7 +649,9 @@ def add_profiles(specs: list, name_prefix: str, profiles: list, maxima: dict) ->
             maxima["tail_fft_len"] = max(maxima["tail_fft_len"], tail_fft_len)
 
 
-def add_poly_profiles(specs: list, poly_profiles: list, maxima: dict) -> None:
+def add_poly_profiles(
+    specs: list[Spec], poly_profiles: list[PolyProfile], maxima: dict[str, int]
+) -> None:
     for spec in specs:
         for suffix, atten in (("hp", spec.atten_hp_db), ("lp", spec.atten_lp_db)):
             result = design_polyphase_filter(spec, atten, CORE1_POLY_TAPS_MAX)
@@ -610,18 +671,18 @@ def add_poly_profiles(specs: list, poly_profiles: list, maxima: dict) -> None:
             dc_gain = float(np.sum(taps))
             gain_ratio = 1.0 / dc_gain if abs(dc_gain) > 1e-9 else 1.0
             poly_profiles.append(
-                {
-                    "spec": spec,
-                    "suffix": suffix,
-                    "taps": taps,
-                    "taps_count": taps_count,
-                    "phase_len": phase_len,
-                    "stop_att": stop_att,
-                    "even_taps": even_taps,
-                    "odd_taps": odd_taps,
-                    "dc_gain": dc_gain,
-                    "gain_ratio": gain_ratio,
-                }
+                PolyProfile(
+                    spec=spec,
+                    suffix=suffix,
+                    taps=taps,
+                    taps_count=taps_count,
+                    phase_len=phase_len,
+                    stop_att=stop_att,
+                    even_taps=even_taps,
+                    odd_taps=odd_taps,
+                    dc_gain=dc_gain,
+                    gain_ratio=gain_ratio,
+                )
             )
             maxima["poly_taps"] = max(maxima["poly_taps"], taps_count)
             maxima["poly_phase_len"] = max(maxima["poly_phase_len"], phase_len)
@@ -633,67 +694,69 @@ def add_poly_profiles(specs: list, poly_profiles: list, maxima: dict) -> None:
 
 
 def collect_plot_groups(
-    profiles: list, poly_profiles: list, halfbands: dict[str, Halfband]
-) -> list:
-    groups = {}
-    order = []
+    profiles: list[FftProfile],
+    poly_profiles: list[PolyProfile],
+    halfbands: dict[str, Halfband],
+) -> list[PlotGroup]:
+    groups: dict[tuple[str, str], PlotGroup] = {}
+    order: list[tuple[str, str]] = []
     for p in profiles:
-        spec = p["spec"]
-        label = f"{p['name_prefix']}{spec.name}"
+        spec = p.spec
+        label = f"{p.name_prefix}{spec.name}"
         key = ("fft", label)
         if key not in groups:
-            groups[key] = {
-                "label": label,
-                "fs_out": spec.fs_out,
-                "f_pass": spec.f_pass,
-                "f_stop": spec.f_stop,
-                "variants": {},
-            }
+            groups[key] = PlotGroup(
+                label=label,
+                fs_out=spec.fs_out,
+                f_pass=spec.f_pass,
+                f_stop=spec.f_stop,
+            )
             order.append(key)
-        groups[key]["variants"][p["suffix"]] = p["taps"]
-    for p in poly_profiles:
-        spec = p["spec"]
+        groups[key].variants[p.suffix] = p.taps
+    for poly in poly_profiles:
+        spec = poly.spec
         label = f"core1_poly_{spec.name}"
         key = ("poly", label)
         if key not in groups:
-            groups[key] = {
-                "label": label,
-                "fs_out": spec.fs_out,
-                "f_pass": spec.f_pass,
-                "f_stop": spec.f_stop,
-                "variants": {},
-            }
+            groups[key] = PlotGroup(
+                label=label,
+                fs_out=spec.fs_out,
+                f_pass=spec.f_pass,
+                f_stop=spec.f_stop,
+            )
             order.append(key)
-        groups[key]["variants"][p["suffix"]] = p["taps"]
+        groups[key].variants[poly.suffix] = poly.taps
     for name, hb in halfbands.items():
         label = f"halfband_{name}"
         key = ("halfband", label)
-        groups[key] = {
-            "label": label,
-            "fs_out": hb.fs_out,
-            "f_pass": hb.f_pass,
-            "f_stop": hb.f_stop,
-            "variants": {"hb": hb.taps},
-        }
+        groups[key] = PlotGroup(
+            label=label,
+            fs_out=hb.fs_out,
+            f_pass=hb.f_pass,
+            f_stop=hb.f_stop,
+            variants={"hb": hb.taps},
+        )
         order.append(key)
     return [groups[k] for k in order]
 
 
-def filter_plot_groups(groups: list, patterns: list) -> list:
+def filter_plot_groups(groups: list[PlotGroup], patterns: list[str]) -> list[PlotGroup]:
     if not patterns:
         return groups
-    return [g for g in groups if any(pat in g["label"] for pat in patterns)]
+    return [g for g in groups if any(pat in g.label for pat in patterns)]
 
 
-def group_zoom_stop_hz(group: dict) -> float:
-    return min(group["fs_out"] / 2.0, max(group["f_stop"] * 3.0, group["f_pass"] * 3.0))
+def group_zoom_stop_hz(group: PlotGroup) -> float:
+    return min(group.fs_out / 2.0, max(group.f_stop * 3.0, group.f_pass * 3.0))
 
 
-def compute_response(group: dict) -> list:
+def compute_response(
+    group: PlotGroup,
+) -> list[tuple[str, FloatArray, FloatArray, FloatArray]]:
     responses = []
-    for variant, taps in group["variants"].items():
-        w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=group["fs_out"])
-        pass_mask = w <= group["f_pass"]
+    for variant, taps in group.variants.items():
+        w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=group.fs_out)
+        pass_mask = w <= group.f_pass
         ref = np.max(np.abs(h[pass_mask])) if np.any(pass_mask) else 1.0
         ref = ref if ref > 0 else 1.0
         gain_db = 20.0 * np.log10(np.maximum(np.abs(h) / ref, 1e-12))
@@ -702,19 +765,19 @@ def compute_response(group: dict) -> list:
     return responses
 
 
-def plot_response_group(group: dict) -> plt.Figure:
+def plot_response_group(group: PlotGroup) -> Figure:
     fig, axes = plt.subplots(2, 2, figsize=(12, 7), sharex="col", tight_layout=True)
     ax_gain, ax_gain_zoom = axes[0, 0], axes[0, 1]
     ax_phase, ax_phase_zoom = axes[1, 0], axes[1, 1]
-    fs = group["fs_out"]
-    f_stop = group["f_stop"]
+    fs = group.fs_out
+    f_stop = group.f_stop
     zoom_stop = group_zoom_stop_hz(group)
 
     for variant, w, gain_db, phase_deg in compute_response(group):
         color = "C0" if variant == "hp" else ("C1" if variant == "lp" else "C2")
         style = "-" if variant == "hp" else ("--" if variant == "lp" else "-")
         for ax in (ax_gain, ax_phase):
-            ax.axvline(group["f_pass"], color="g", lw=0.8, ls=":")
+            ax.axvline(group.f_pass, color="g", lw=0.8, ls=":")
             ax.axvline(f_stop, color="r", lw=0.8, ls=":")
         ax_gain.plot(w, gain_db, style, color=color, label=variant)
         ax_phase.plot(w, phase_deg, style, color=color, label=variant)
@@ -737,9 +800,9 @@ def plot_response_group(group: dict) -> plt.Figure:
     for ax in (ax_gain_zoom, ax_phase_zoom):
         ax.set_xlim(0, zoom_stop)
 
-    ax_gain.set_title(f"{group['label']} (fs={int(fs)} Hz)")
+    ax_gain.set_title(f"{group.label} (fs={int(fs)} Hz)")
     ax_gain_zoom.set_title(
-        f"zoom 0..{int(zoom_stop)} Hz  (green=pass {int(group['f_pass'])} Hz, red=stop {int(f_stop)} Hz)"
+        f"zoom 0..{int(zoom_stop)} Hz  (green=pass {int(group.f_pass)} Hz, red=stop {int(f_stop)} Hz)"
     )
     for ax in (ax_gain, ax_gain_zoom):
         ax.legend(loc="lower left", fontsize=8)
@@ -751,7 +814,7 @@ def sanitize_filename(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.+-]", "_", name)
 
 
-def write_group_csv(group: dict, path: Path) -> None:
+def write_group_csv(group: PlotGroup, path: Path) -> None:
     responses = compute_response(group)
     if not responses:
         return
@@ -764,8 +827,8 @@ def write_group_csv(group: dict, path: Path) -> None:
         header.append(f"phase_deg_{variant}")
     data = np.column_stack(data_cols)
     meta = (
-        f"# label={group['label']} fs_out_hz={group['fs_out']:.1f} "
-        f"passband_hz={group['f_pass']:.1f} stopband_hz={group['f_stop']:.1f} "
+        f"# label={group.label} fs_out_hz={group.fs_out:.1f} "
+        f"passband_hz={group.f_pass:.1f} stopband_hz={group.f_stop:.1f} "
         f"zoom_stop_hz={group_zoom_stop_hz(group):.1f}"
     )
     with path.open("w", encoding="utf-8", newline="\n") as f:
@@ -777,8 +840,8 @@ def write_group_csv(group: dict, path: Path) -> None:
 
 
 def plot_filters(
-    profiles: list,
-    poly_profiles: list,
+    profiles: list[FftProfile],
+    poly_profiles: list[PolyProfile],
     halfbands: dict[str, Halfband],
     args: argparse.Namespace,
 ) -> None:
@@ -792,7 +855,7 @@ def plot_filters(
         csv_dir = Path(args.save_csv)
         csv_dir.mkdir(parents=True, exist_ok=True)
         for group in groups:
-            write_group_csv(group, csv_dir / f"{sanitize_filename(group['label'])}.csv")
+            write_group_csv(group, csv_dir / f"{sanitize_filename(group.label)}.csv")
 
     if not (args.plot or args.save_fig):
         return
@@ -806,7 +869,7 @@ def plot_filters(
     for group in groups:
         fig = plot_response_group(group)
         if fig_dir is not None:
-            path = fig_dir / f"{sanitize_filename(group['label'])}.png"
+            path = fig_dir / f"{sanitize_filename(group.label)}.png"
             fig.savefig(path, dpi=150)
             print(f"saved {path}")
         if not args.plot:
@@ -855,7 +918,7 @@ def main(argv: list[str] | None = None) -> None:
     header_path = out_dir / "fft_fir_coef.h"
     source_path = out_dir / "fft_fir_coef.c"
 
-    profiles = []
+    profiles: list[FftProfile] = []
     maxima = {
         "phase_len": 0,
         "head_parts": 0,
@@ -883,7 +946,7 @@ def main(argv: list[str] | None = None) -> None:
 
     add_profiles(CORE0_SPECS, "", profiles, maxima)
     add_profiles(CORE1_SPECS, "core1_", profiles, maxima)
-    poly_profiles = []
+    poly_profiles: list[PolyProfile] = []
     add_poly_profiles(CORE1_POLY_SPECS, poly_profiles, maxima)
 
     if not args.plot_only:
@@ -898,9 +961,9 @@ def main(argv: list[str] | None = None) -> None:
 def write_coefficient_files(
     header_path: Path,
     source_path: Path,
-    profiles: list,
-    poly_profiles: list,
-    maxima: dict,
+    profiles: list[FftProfile],
+    poly_profiles: list[PolyProfile],
+    maxima: dict[str, int],
     halfbands: dict[str, Halfband],
 ) -> None:
     max_fft_len = max(maxima["head_fft_len"], maxima["tail_fft_len"])
@@ -969,9 +1032,9 @@ def write_coefficient_files(
         hf.write("} CORE1_POLY_PROFILE;\n\n")
 
         for profile in profiles:
-            spec = profile["spec"]
-            suffix = profile["suffix"]
-            name_id = f"{profile['name_prefix']}{spec.name}_{suffix}"
+            spec = profile.spec
+            suffix = profile.suffix
+            name_id = f"{profile.name_prefix}{spec.name}_{suffix}"
             hf.write(f"extern const float fft_fir_head_{name_id}[];\n")
             hf.write(f"extern const float fft_fir_tail_{name_id}[];\n")
         hf.write("\n")
@@ -981,21 +1044,21 @@ def write_coefficient_files(
             for name in names:
                 hf.write(f"extern const float fft_fir_halfband_center_{name};\n")
         hf.write("\n")
-        for profile in poly_profiles:
-            spec = profile["spec"]
-            suffix = profile["suffix"]
+        for poly in poly_profiles:
+            spec = poly.spec
+            suffix = poly.suffix
             name_id = f"core1_poly_{spec.name}_{suffix}"
             hf.write(f"extern const float {name_id}_even[];\n")
             hf.write(f"extern const float {name_id}_odd[];\n")
         hf.write("\n")
         for profile in profiles:
-            spec = profile["spec"]
-            suffix = profile["suffix"]
-            name_id = f"{profile['name_prefix']}{spec.name}_{suffix}"
+            spec = profile.spec
+            suffix = profile.suffix
+            name_id = f"{profile.name_prefix}{spec.name}_{suffix}"
             hf.write(f"extern const FFT_FIR_PROFILE fft_fir_profile_{name_id};\n")
-        for profile in poly_profiles:
-            spec = profile["spec"]
-            suffix = profile["suffix"]
+        for poly in poly_profiles:
+            spec = poly.spec
+            suffix = poly.suffix
             name_id = f"core1_poly_{spec.name}_{suffix}"
             hf.write(f"extern const CORE1_POLY_PROFILE {name_id};\n")
         hf.write("\n#endif\n")
@@ -1006,19 +1069,19 @@ def write_coefficient_files(
         cf.write(" */\n\n")
         cf.write('#include "fft_fir_coef.h"\n\n')
         for profile in profiles:
-            spec = profile["spec"]
-            suffix = profile["suffix"]
-            taps_count = profile["taps_count"]
-            phase_len = profile["phase_len"]
-            input_len = profile["input_len"]
-            stop_att = profile["stop_att"]
-            head_h_fft = profile["head_h_fft"]
-            tail_h_fft = profile["tail_h_fft"]
-            name_id = f"{profile['name_prefix']}{spec.name}_{suffix}"
+            spec = profile.spec
+            suffix = profile.suffix
+            taps_count = profile.taps_count
+            phase_len = profile.phase_len
+            input_len = profile.input_len
+            stop_att = profile.stop_att
+            head_h_fft = profile.head_h_fft
+            tail_h_fft = profile.tail_h_fft
+            name_id = f"{profile.name_prefix}{spec.name}_{suffix}"
             cf.write(
                 f"/* {spec.name}_{suffix}: taps={taps_count}, phase_len={phase_len}, "
-                f"head_block={profile['head_block_len']}, tail_block={profile['tail_block_len']}, "
-                f"tail_parts={profile['tail_parts']}, stop_att={stop_att:.2f} dB */\n"
+                f"head_block={profile.head_block_len}, tail_block={profile.tail_block_len}, "
+                f"tail_parts={profile.tail_parts}, stop_att={stop_att:.2f} dB */\n"
             )
             cf.write(f"const float fft_fir_head_{name_id}[] = {{\n")
             cf.write(format_c_array(head_h_fft))
@@ -1039,55 +1102,55 @@ def write_coefficient_files(
                 f"const float fft_fir_halfband_center_{name} = {hb.center:.9e}f;\n\n"
             )
 
-        for profile in poly_profiles:
-            spec = profile["spec"]
-            suffix = profile["suffix"]
-            taps_count = profile["taps_count"]
-            phase_len = profile["phase_len"]
-            stop_att = profile["stop_att"]
+        for poly in poly_profiles:
+            spec = poly.spec
+            suffix = poly.suffix
+            taps_count = poly.taps_count
+            phase_len = poly.phase_len
+            stop_att = poly.stop_att
             name_id = f"core1_poly_{spec.name}_{suffix}"
             cf.write(
                 f"/* {name_id}: taps={taps_count}, phase_len={phase_len}, stop_att={stop_att:.2f} dB */\n"
             )
             cf.write(f"const float {name_id}_even[] = {{\n")
-            cf.write(format_c_array(profile["even_taps"]))
+            cf.write(format_c_array(poly.even_taps))
             cf.write("\n};\n\n")
             cf.write(f"const float {name_id}_odd[] = {{\n")
-            cf.write(format_c_array(profile["odd_taps"]))
+            cf.write(format_c_array(poly.odd_taps))
             cf.write("\n};\n\n")
 
         for profile in profiles:
-            spec = profile["spec"]
-            suffix = profile["suffix"]
-            taps_count = profile["taps_count"]
-            phase_len = profile["phase_len"]
-            input_len = profile["input_len"]
-            name_id = f"{profile['name_prefix']}{spec.name}_{suffix}"
+            spec = profile.spec
+            suffix = profile.suffix
+            taps_count = profile.taps_count
+            phase_len = profile.phase_len
+            input_len = profile.input_len
+            name_id = f"{profile.name_prefix}{spec.name}_{suffix}"
             cf.write(f"const FFT_FIR_PROFILE fft_fir_profile_{name_id} = {{\n")
             cf.write(f"    .fs_out_hz = {int(spec.fs_out)},\n")
             cf.write(f"    .passband_hz = {int(spec.f_pass)},\n")
             cf.write(f"    .stopband_hz = {int(spec.f_stop)},\n")
-            cf.write(f"    .head_fft_len = {profile['head_fft_len']},\n")
-            cf.write(f"    .head_block_len = {profile['head_block_len']},\n")
-            cf.write(f"    .head_parts = {profile['head_parts']},\n")
-            cf.write(f"    .tail_fft_len = {profile['tail_fft_len']},\n")
-            cf.write(f"    .tail_block_len = {profile['tail_block_len']},\n")
-            cf.write(f"    .tail_parts = {profile['tail_parts']},\n")
+            cf.write(f"    .head_fft_len = {profile.head_fft_len},\n")
+            cf.write(f"    .head_block_len = {profile.head_block_len},\n")
+            cf.write(f"    .head_parts = {profile.head_parts},\n")
+            cf.write(f"    .tail_fft_len = {profile.tail_fft_len},\n")
+            cf.write(f"    .tail_block_len = {profile.tail_block_len},\n")
+            cf.write(f"    .tail_parts = {profile.tail_parts},\n")
             cf.write(f"    .up_ratio = {spec.up_ratio},\n")
             cf.write(f"    .phase_len = {phase_len},\n")
             cf.write(f"    .input_len = {input_len},\n")
             cf.write(f"    .taps = {taps_count},\n")
-            cf.write(f"    .dc_gain = {profile['dc_gain']:.9e}f,\n")
-            cf.write(f"    .gain_ratio = {profile['gain_ratio']:.9e}f,\n")
+            cf.write(f"    .dc_gain = {profile.dc_gain:.9e}f,\n")
+            cf.write(f"    .gain_ratio = {profile.gain_ratio:.9e}f,\n")
             cf.write(f"    .h_head_fft = fft_fir_head_{name_id},\n")
             cf.write(f"    .h_tail_fft = fft_fir_tail_{name_id},\n")
             cf.write("};\n\n")
 
-        for profile in poly_profiles:
-            spec = profile["spec"]
-            suffix = profile["suffix"]
-            taps_count = profile["taps_count"]
-            phase_len = profile["phase_len"]
+        for poly in poly_profiles:
+            spec = poly.spec
+            suffix = poly.suffix
+            taps_count = poly.taps_count
+            phase_len = poly.phase_len
             name_id = f"core1_poly_{spec.name}_{suffix}"
             cf.write(f"const CORE1_POLY_PROFILE {name_id} = {{\n")
             cf.write(f"    .fs_out_hz = {int(spec.fs_out)},\n")
@@ -1096,8 +1159,8 @@ def write_coefficient_files(
             cf.write(f"    .up_ratio = {spec.up_ratio},\n")
             cf.write(f"    .taps = {taps_count},\n")
             cf.write(f"    .phase_len = {phase_len},\n")
-            cf.write(f"    .dc_gain = {profile['dc_gain']:.9e}f,\n")
-            cf.write(f"    .gain_ratio = {profile['gain_ratio']:.9e}f,\n")
+            cf.write(f"    .dc_gain = {poly.dc_gain:.9e}f,\n")
+            cf.write(f"    .gain_ratio = {poly.gain_ratio:.9e}f,\n")
             cf.write(f"    .even_taps = {name_id}_even,\n")
             cf.write(f"    .odd_taps = {name_id}_odd,\n")
             cf.write("};\n\n")

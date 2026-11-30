@@ -1,10 +1,18 @@
 import argparse
 from dataclasses import dataclass
 from itertools import batched
+from typing import TYPE_CHECKING, Literal
 
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy import interpolate, signal
+
+if TYPE_CHECKING:
+    import numpy.typing as npt
+    from matplotlib.axes import Axes
+
+type FloatArray = npt.NDArray[np.float64]
+type IirType = Literal["butter", "cheby1", "cheby2", "ellip"]
 
 
 # フィルタの基本条件
@@ -26,7 +34,7 @@ class BiquadSpec(FilterSpec):
     ws_ratio: float  # 阻止域遮断周波数(fsに対する比)
     gpass: float = 0.5  # 通過域最大損失量[dB]
     gstop: float  # 阻止域最小減衰量[dB]
-    ftype: str = "cheby2"  # フィルタタイプ(チェビシェフ2型)
+    ftype: IirType = "cheby2"  # フィルタタイプ(チェビシェフ2型)
 
 
 # FIRフィルタのパラメータ
@@ -104,7 +112,7 @@ SPECS: dict[str, BiquadSpec | FirSpec] = {
 }
 
 
-def design_biquad(spec: BiquadSpec) -> np.ndarray:
+def design_biquad(spec: BiquadSpec) -> FloatArray:
     return signal.iirdesign(
         spec.fs * spec.wp_ratio,
         spec.fs * spec.ws_ratio,
@@ -116,7 +124,7 @@ def design_biquad(spec: BiquadSpec) -> np.ndarray:
     )
 
 
-def design_fir(spec: FirSpec) -> np.ndarray:
+def design_fir(spec: FirSpec) -> FloatArray:
     nyq = 0.5 * spec.fs_out
     atten = signal.kaiser_atten(spec.n_tap, spec.kaiser_window / nyq)
     beta = signal.kaiser_beta(atten)
@@ -130,12 +138,12 @@ def design_fir(spec: FirSpec) -> np.ndarray:
 
 
 # フィルタ係数をC言語の配列定義の形で出力する
-def print_biquad_coef(sos: np.ndarray) -> None:
+def print_biquad_coef(sos: FloatArray) -> None:
     rows = ",\n".join(f"{{{', '.join(map(str, section))}}}" for section in sos)
     print(f"\nbqfilter_coef = \n{{{rows}}};")
 
 
-def print_fir_coef(taps: np.ndarray) -> None:
+def print_fir_coef(taps: FloatArray) -> None:
     rows = ", \n".join(
         ", ".join(map(str, row)) for row in batched(taps, 6, strict=False)
     )
@@ -143,7 +151,7 @@ def print_fir_coef(taps: np.ndarray) -> None:
 
 
 # アップサンプリング(前の値を保持)したインパルスを作成する
-def make_impulse(spec: FilterSpec) -> tuple[np.ndarray, np.ndarray]:
+def make_impulse(spec: FilterSpec) -> tuple[FloatArray, FloatArray]:
     t = np.arange(0, spec.time_impulse_simu, 1 / spec.fs)
     impulse = signal.unit_impulse(t.shape)
     interp_func = interpolate.interp1d(
@@ -153,19 +161,19 @@ def make_impulse(spec: FilterSpec) -> tuple[np.ndarray, np.ndarray]:
     return t_interp, interp_func(t_interp)
 
 
-def show_grid(ax: plt.Axes) -> None:
+def show_grid(ax: Axes) -> None:
     ax.grid(visible=True, which="major", linestyle="-", linewidth=0.7)
     ax.grid(visible=True, which="minor", axis="x", linestyle="-", linewidth=0.3)
 
 
-def plot_impulse_response(t: np.ndarray, y: np.ndarray) -> None:
+def plot_impulse_response(t: FloatArray, y: FloatArray) -> None:
     fig = plt.figure()
     ax = fig.add_subplot(111)
     ax.plot(t, y, label="result")
     show_grid(ax)
 
 
-def plot_frequency_response(freq: np.ndarray, h: np.ndarray) -> None:
+def plot_frequency_response(freq: FloatArray, h: npt.NDArray[np.complex128]) -> None:
     fig = plt.figure()
 
     ax_gain = fig.add_subplot(2, 1, 1)
@@ -206,7 +214,7 @@ def main() -> None:
                 print("\n")
                 print("general use")
             print_fir_coef(taps)
-            y = signal.lfilter(taps, 1.0, x)
+            y = signal.lfilter(taps, [1.0], x)
             freq, h = signal.freqz(taps, 1.0, fs=spec.fs_out)
 
     plot_impulse_response(t, y)
