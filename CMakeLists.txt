@@ -15,9 +15,9 @@ if(WIN32)
 else()
     set(USERHOME $ENV{HOME})
 endif()
-set(sdkVersion 2.2.0)
-set(toolchainVersion 13_2_Rel1)
-set(picotoolVersion 2.2.0-a4)
+set(sdkVersion 2.3.1)
+set(toolchainVersion 15_2_Rel1)
+set(picotoolVersion 2.3.1)
 set(picoVscode ${USERHOME}/.pico-sdk/cmake/pico-vscode.cmake)
 if (EXISTS ${picoVscode})
     include(${picoVscode})
@@ -123,6 +123,13 @@ target_link_libraries(Pico2UltraHiResUSBDDC PRIVATE
 
 # LTO
 set_target_properties(Pico2UltraHiResUSBDDC PROPERTIES INTERPROCEDURAL_OPTIMIZATION ON)
+
+# SDKは-ffunction-sectionsをコンパイル時にしか付けないが、LTOではリンク時に生成するコードに効かない
+# 関数が1つの大きなセクションにまとまると、SDKの__aeabi_read_tpが定数に届かずアセンブルに失敗する
+target_link_options(Pico2UltraHiResUSBDDC PRIVATE
+        -ffunction-sections
+        -fdata-sections
+)
 
 # SDKは--wrapで標準関数を__wrap_*に差し替えるが、LTOではこの参照が認識されず
 # __wrap_*が削除されてリンクに失敗するため、残すシンボルを明示する
