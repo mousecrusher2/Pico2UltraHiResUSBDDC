@@ -23,5 +23,6 @@ Checks:
   - -bugprone-signed-bitwise
   # SDKのまとめヘッダ(pico/stdlib.hなど)と合わない
   - -misc-include-cleaner
+WarningsAsErrors: '*'
 HeaderFilterRegex: '[\/]src[\/][^\/]*$'
 ExcludeHeaderFilterRegex: '[\/](external|build|\.pico-sdk)[\/]'
