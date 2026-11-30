@@ -1,0 +1,27 @@
+Checks:
+  - '-*'
+  - clang-diagnostic-*
+  - clang-analyzer-*
+  - bugprone-*
+  - concurrency-*
+  - misc-*
+  - performance-*
+  - portability-*
+  - readability-duplicate-include
+  - readability-else-after-return
+  # - readability-implicit-bool-conversion
+  - readability-inconsistent-declaration-parameter-name
+  - readability-misleading-indentation
+  - readability-non-const-parameter
+  - readability-redundant-*
+  - readability-simplify-boolean-expr
+  - readability-trailing-comma
+  - readability-uppercase-literal-suffix
+  # memcpyなどの代わりに、newlibにないmemcpy_sなどを求める
+  - -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
+  - -bugprone-easily-swappable-parameters
+  - -bugprone-signed-bitwise
+  # SDKのまとめヘッダ(pico/stdlib.hなど)と合わない
+  - -misc-include-cleaner
+HeaderFilterRegex: '[\/]src[\/][^\/]*$'
+ExcludeHeaderFilterRegex: '[\/](external|build|\.pico-sdk)[\/]'

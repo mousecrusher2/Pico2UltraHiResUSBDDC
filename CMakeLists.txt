@@ -146,3 +146,18 @@ target_link_options(Pico2UltraHiResUSBDDC PRIVATE
 )
 
 pico_add_extra_outputs(Pico2UltraHiResUSBDDC)
+
+# clang-tidyは手で書いたソースだけを対象にする
+find_program(CLANG_TIDY clang-tidy)
+if (CLANG_TIDY)
+    get_target_property(TIDY_SOURCES Pico2UltraHiResUSBDDC SOURCES)
+    list(FILTER TIDY_SOURCES INCLUDE REGEX "^src/.*[.]c$")
+    list(FILTER TIDY_SOURCES EXCLUDE REGEX "_coef[.]c$")
+    add_custom_target(tidy
+            COMMAND ${CLANG_TIDY} -p ${CMAKE_BINARY_DIR} --quiet ${TIDY_SOURCES}
+            WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+            VERBATIM
+    )
+    # i2s.pio.hを先に生成する
+    add_dependencies(tidy Pico2UltraHiResUSBDDC_i2s_pio_h)
+endif ()
