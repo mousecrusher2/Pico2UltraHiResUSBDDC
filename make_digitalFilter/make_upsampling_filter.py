@@ -9,6 +9,8 @@ import numpy as np
 from scipy import interpolate, signal
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     import numpy.typing as npt
     from matplotlib.axes import Axes
 
@@ -196,15 +198,20 @@ def design_fir(spec: FirSpec) -> FloatArray:
     return taps
 
 
+# フィルタ係数をC言語のfloatのリテラルの並びにする
+def format_floats(values: Iterable[np.float64]) -> str:
+    return ", ".join(f"{v}f" for v in values)
+
+
 # フィルタ係数をC言語の配列定義の形にする
 def format_biquad(symbol: str, sos: FloatArray) -> str:
-    rows = ",\n".join(f"    {{{', '.join(map(str, section))}}}" for section in sos)
+    rows = ",\n".join(f"    {{{format_floats(section)}}}" for section in sos)
     return f"const float {symbol}[][6] = {{\n{rows}\n}};\n"
 
 
 def format_fir(symbol: str, taps: FloatArray) -> str:
     rows = ",\n".join(
-        f"    {', '.join(map(str, row))}" for row in batched(taps, 6, strict=False)
+        f"    {format_floats(row)}" for row in batched(taps, 6, strict=False)
     )
     return f"const float {symbol}[] = {{\n{rows}\n}};\n"
 
