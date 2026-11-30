@@ -353,13 +353,15 @@ static uint16_t buffer_length_limiter(uint32_t freq, uint16_t length) {
 // USB EPバッファ取得処理
 static uint16_t __not_in_flash_func(usb_ep_data_acquire)(
     uint bit_depth,
-    int16_t *ep,
+    const void *ep,
     uint in_length,
     float *buf_left_ch,
     float *buf_right_ch
 ) {
     uint sample_num;
-    uint16_t *u16_ep = (uint16_t *)ep; // 24bitデータ処理のため int16_t -> uint16_t 型に変更
+    // USBのバッファは64byte単位で割り当てられるので、16bit単位で読み出せる
+    const int16_t *i16_ep = ep;
+    const uint16_t *u16_ep = ep; // 24bitデータ処理のため int16_t -> uint16_t 型に変更
     volatile int32_t data = 0;
     uint length = 0;
     uint count = 0;
@@ -399,9 +401,9 @@ static uint16_t __not_in_flash_func(usb_ep_data_acquire)(
             length = buffer_length_limiter(audio_state.freq, length);
             sample_num = length;
             while (sample_num--) {
-                data = (int32_t)((uint32_t)*ep++ << 16);
+                data = (int32_t)((uint32_t)*i16_ep++ << 16);
                 buf_left_ch[count] = (float)data;
-                data = (int32_t)((uint32_t)*ep++ << 16);
+                data = (int32_t)((uint32_t)*i16_ep++ << 16);
                 buf_right_ch[count] = (float)data;
                 count++;
             }
@@ -547,7 +549,8 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
                     break;
                 }
                 case FEATURE_VOLUME_CONTROL: {
-                    audio_set_volume(*(int16_t *)buffer->data);
+                    uint32_t volume = buffer->data[0] | ((uint32_t)buffer->data[1] << 8);
+                    audio_set_volume((int16_t)volume);
                     break;
                 }
                 default:
@@ -555,7 +558,8 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
             }
         } else if (audio_control_cmd_t.type == USB_REQ_TYPE_RECIPIENT_ENDPOINT) {
             if (audio_control_cmd_t.cs == ENDPOINT_FREQ_CONTROL) {
-                uint32_t new_freq = (*(uint32_t *)buffer->data) & 0x00FFFFFFU;
+                uint32_t new_freq = buffer->data[0] | ((uint32_t)buffer->data[1] << 8)
+                                    | ((uint32_t)buffer->data[2] << 16);
                 if (audio_state.freq != new_freq) {
                     audio_state.freq = new_freq;
                     if (USE_ESS_DAC && KIND_ESS_DAC == ES9038Q2M) {
@@ -715,8 +719,6 @@ void usb_sound_card_init(void) {
 // UAC Audio Packet受信時のデータ処理
 static void as_audio_packet(struct usb_endpoint *ep) {
     struct usb_buffer *usb_buffer = usb_current_out_packet_buffer(ep);
-    // uint8ポインタをint16にキャスト
-    int16_t *ep_in = (int16_t *)usb_buffer->data;
 
     // ※uint8データ長をint16データ長(1/2)に変換
     uint length = usb_buffer->data_len >> 1;
@@ -730,7 +732,7 @@ static void as_audio_packet(struct usb_endpoint *ep) {
     static float fft_gain_ratio = 1.0F;
 
     // usb epデータコピー
-    length = usb_ep_data_acquire(audio_state.bit_depth, ep_in, length, ep_Lch, ep_Rch);
+    length = usb_ep_data_acquire(audio_state.bit_depth, usb_buffer->data, length, ep_Lch, ep_Rch);
 
     now_playing++; // この処理が来ているかどうかを確認するための変数
 
