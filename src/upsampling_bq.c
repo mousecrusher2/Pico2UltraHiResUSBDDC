@@ -10,7 +10,6 @@
 #include "upsampling_bq.h"
 
 #include <stdint.h>
-#include <stdlib.h>
 
 #include <arm_math.h>
 #include <pico.h>
@@ -100,19 +99,17 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_2x_3)(
     }
 
     uint32_t length_buffer = length;
-    float *NOS_buffer = (float *)malloc(sizeof(float) * (length << UINT32_C(1)));
-    float *p_NOS_buffer = NOS_buffer;
+    float *p_NOS_buffer = p_out;
 
-    // サンプル数を2倍にする NOS方式
+    // サンプル数を2倍にする NOS方式 フィルタは入力と出力が同じバッファでもよい
     while (length_buffer--) {
         *(p_NOS_buffer++) = *p_in;
         *(p_NOS_buffer++) = *(p_in++);
     }
 
     // BiQuad-IIRフィルタを実行する
-    arm_biquad_cascade_df1_f32(S, NOS_buffer, p_out, length << UINT32_C(1));
+    arm_biquad_cascade_df1_f32(S, p_out, p_out, length << UINT32_C(1));
 
-    free(NOS_buffer);
     return length << UINT32_C(1);
 }
 
@@ -128,10 +125,9 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_4x_0)(
     }
 
     uint32_t length_buffer = length;
-    float *NOS_buffer = (float *)malloc(sizeof(float) * (length << UINT32_C(2)));
-    float *p_NOS_buffer = NOS_buffer;
+    float *p_NOS_buffer = p_out;
 
-    // サンプル数を4倍にする NOS方式
+    // サンプル数を4倍にする NOS方式 フィルタは入力と出力が同じバッファでもよい
     while (length_buffer--) {
         *(p_NOS_buffer++) = *p_in;
         *(p_NOS_buffer++) = *p_in;
@@ -140,9 +136,8 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_4x_0)(
     }
 
     // BiQuad-IIRフィルタを実行する
-    arm_biquad_cascade_df1_f32(S, NOS_buffer, p_out, length << UINT32_C(2));
+    arm_biquad_cascade_df1_f32(S, p_out, p_out, length << UINT32_C(2));
 
-    free(NOS_buffer);
     return length << UINT32_C(2);
 }
 
