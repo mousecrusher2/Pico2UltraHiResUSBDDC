@@ -226,7 +226,8 @@ void renew_clock_idle_down(bool enter);
 static inline int32_t saturation_i32(int32_t in, int32_t max, int32_t min) {
     if (in > max) {
         return max;
-    } else if (in < min) {
+    }
+    if (in < min) {
         return min;
     }
     return in;
@@ -235,21 +236,22 @@ static inline int32_t saturation_i32(int32_t in, int32_t max, int32_t min) {
 static inline float saturation_f32(float in, float max, float min) {
     if (in > max) {
         return max;
-    } else if (in < min) {
+    }
+    if (in < min) {
         return min;
     }
     return in;
 }
 
 // int32_t型をfloat型にまとめてキャスト
-static inline void int32_to_float_array(int32_t *input, float *output, uint32_t length) {
+static inline void int32_to_float_array(const int32_t *input, float *output, uint32_t length) {
     for (uint32_t i = 0; i < length; i++) {
         output[i] = (float)input[i];
     }
 }
 
 // float型をint32_t型にまとめてキャスト
-static inline void float_to_int32_array(float *input, int32_t *output, uint32_t length) {
+static inline void float_to_int32_array(const float *input, int32_t *output, uint32_t length) {
     for (uint32_t i = 0; i < length; i++) {
         output[i] = (int32_t)input[i];
     }

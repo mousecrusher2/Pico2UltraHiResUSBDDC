@@ -204,16 +204,17 @@ static const struct audio_device_config audio_device_config =
                 },
             },
         },
-        .ep1 = {.core = {
-                    .bLength = sizeof(audio_device_config.ep1.core),
-                    .bDescriptorType = DTYPE_Endpoint,
-                    .bEndpointAddress = AUDIO_OUT_ENDPOINT,
-                    .bmAttributes = 5,
-                    .wMaxPacketSize = AUDIO_MAX_PACKET_SIZE,
-                    .bInterval = 1,
-                    .bRefresh = 0,
-                    .bSyncAddr = AUDIO_IN_ENDPOINT,
-                },
+        .ep1 = {
+            .core = {
+                .bLength = sizeof(audio_device_config.ep1.core),
+                .bDescriptorType = DTYPE_Endpoint,
+                .bEndpointAddress = AUDIO_OUT_ENDPOINT,
+                .bmAttributes = 5,
+                .wMaxPacketSize = AUDIO_MAX_PACKET_SIZE,
+                .bInterval = 1,
+                .bRefresh = 0,
+                .bSyncAddr = AUDIO_IN_ENDPOINT,
+            },
             .audio = {
                 .bLength = sizeof(audio_device_config.ep1.audio),
                 .bDescriptorType = AUDIO_DTYPE_CSEndpoint,
@@ -221,7 +222,8 @@ static const struct audio_device_config audio_device_config =
                 .bmAttributes = 1,
                 .bLockDelayUnits = 0,
                 .wLockDelay = 0,
-            }},
+            },
+        },
         .ep2 = {
             .bLength = sizeof(audio_device_config.ep2),
             .bDescriptorType = 0x05,
@@ -267,16 +269,17 @@ static const struct audio_device_config audio_device_config =
                 .freqs = {AUDIO_SAMPLE_FREQ(44100), AUDIO_SAMPLE_FREQ(48000), AUDIO_SAMPLE_FREQ(88200), AUDIO_SAMPLE_FREQ(96000)},
             },
         },
-        .ep1_2 = {.core = {
-                      .bLength = sizeof(audio_device_config.ep1_2.core),
-                      .bDescriptorType = DTYPE_Endpoint,
-                      .bEndpointAddress = AUDIO_OUT_ENDPOINT,
-                      .bmAttributes = 5,
-                      .wMaxPacketSize = AUDIO_MAX_PACKET_SIZE,
-                      .bInterval = 1,
-                      .bRefresh = 0,
-                      .bSyncAddr = AUDIO_IN_ENDPOINT,
-                  },
+        .ep1_2 = {
+            .core = {
+                .bLength = sizeof(audio_device_config.ep1_2.core),
+                .bDescriptorType = DTYPE_Endpoint,
+                .bEndpointAddress = AUDIO_OUT_ENDPOINT,
+                .bmAttributes = 5,
+                .wMaxPacketSize = AUDIO_MAX_PACKET_SIZE,
+                .bInterval = 1,
+                .bRefresh = 0,
+                .bSyncAddr = AUDIO_IN_ENDPOINT,
+            },
             .audio = {
                 .bLength = sizeof(audio_device_config.ep1_2.audio),
                 .bDescriptorType = AUDIO_DTYPE_CSEndpoint,
@@ -284,7 +287,8 @@ static const struct audio_device_config audio_device_config =
                 .bmAttributes = 1,
                 .bLockDelayUnits = 0,
                 .wLockDelay = 0,
-            }},
+            },
+        },
         .ep2_2 = {
             .bLength = sizeof(audio_device_config.ep2_2),
             .bDescriptorType = 0x05,
@@ -294,7 +298,8 @@ static const struct audio_device_config audio_device_config =
             .bInterval = 0x01,
             .bRefresh = 0, // 1ms
             .bSyncAddr = 0,
-        }};
+        },
+};
 
 static struct usb_interface ac_interface;
 static struct usb_interface as_op_interface;
@@ -320,9 +325,8 @@ static const struct usb_device_descriptor boot_device_descriptor = {
 static const char *_get_descriptor_string(uint index) {
     if (index <= count_of(descriptor_strings)) {
         return descriptor_strings[index - 1];
-    } else {
-        return "";
     }
+    return "";
 }
 
 // バッファ長制限 バッファオーバーラン防止処理
@@ -698,7 +702,7 @@ static void _as_audio_packet(struct usb_endpoint *ep) {
     int16_t *ep_in = (int16_t *)usb_buffer->data;
 
     // ※uint8データ長をint16データ長(1/2)に変換
-    uint length = (usb_buffer->data_len) >> 1;
+    uint length = usb_buffer->data_len >> 1;
 
     static float ep_Lch[SIZE_EP_BUFFER];
     static float ep_Rch[SIZE_EP_BUFFER];

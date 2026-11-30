@@ -37,11 +37,7 @@ void clear_ringbuffer(RINGBUFFER *ringbuffer) {
 }
 
 bool __not_in_flash_func(ringbuffer_is_full)(RINGBUFFER *ringbuffer) {
-    if (ringbuffer->write_point - ringbuffer->read_point >= ringbuffer->size_buffer) {
-        return true;
-    } else {
-        return false;
-    }
+    return ringbuffer->write_point - ringbuffer->read_point >= ringbuffer->size_buffer;
 }
 
 int64_t __not_in_flash_func(get_size_using)(RINGBUFFER *ringbuffer) {
@@ -67,7 +63,7 @@ int16_t __not_in_flash_func(ringbuf_write_spinlock)(int32_t input, RINGBUFFER *r
         return -1; // buffer is full
     }
 
-    *(ringbuffer->buffer + (ringbuffer->write_point)) = input;
+    *(ringbuffer->buffer + ringbuffer->write_point) = input;
     spin_lock_t *spinlock = spin_lock_instance(ringbuffer->spinlock_num);
     owner = spin_lock_blocking(spinlock);
     ringbuffer->write_point++;
@@ -84,7 +80,7 @@ int16_t __not_in_flash_func(ringbuf_write_no_spinlock)(int32_t input, RINGBUFFER
         return -1; // buffer is full
     }
 
-    *(ringbuffer->buffer + (ringbuffer->write_point)) = input;
+    *(ringbuffer->buffer + ringbuffer->write_point) = input;
     ringbuffer->write_point++;
     if (ringbuffer->write_point >= ringbuffer->size_buffer) {
         ringbuffer->write_point = 0;
@@ -99,7 +95,7 @@ int16_t __not_in_flash_func(ringbuf_read_spinlock)(int32_t *output, RINGBUFFER *
         return -1; // buffer is empty
     }
 
-    *output = *(ringbuffer->buffer + (ringbuffer->read_point));
+    *output = *(ringbuffer->buffer + ringbuffer->read_point);
 
     spin_lock_t *spinlock = spin_lock_instance(ringbuffer->spinlock_num);
     owner = spin_lock_blocking(spinlock);
@@ -117,7 +113,7 @@ int16_t __not_in_flash_func(ringbuf_read_no_spinlock)(int32_t *output, RINGBUFFE
         return -1; // buffer is empty
     }
 
-    *output = *(ringbuffer->buffer + (ringbuffer->read_point));
+    *output = *(ringbuffer->buffer + ringbuffer->read_point);
 
     ringbuffer->read_point++;
     if (ringbuffer->read_point >= ringbuffer->size_buffer) {

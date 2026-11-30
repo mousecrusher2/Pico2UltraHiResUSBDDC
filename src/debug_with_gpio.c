@@ -35,7 +35,7 @@ void gpio_toggle(uint8_t gpio) {
     if (gpio_get(gpio) == false) {
         gpio_put(gpio, true);
     } else {
-        (gpio_put(gpio, false));
+        gpio_put(gpio, false);
     }
 }
 

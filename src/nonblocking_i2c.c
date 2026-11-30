@@ -144,11 +144,7 @@ void clear_i2c_ringbuffer(I2C_RINGBUFFER *ringbuffer) {
 }
 
 bool i2c_ringbuf_is_full(I2C_RINGBUFFER *ringbuffer) {
-    if (ringbuffer->write_point - ringbuffer->read_point >= ringbuffer->size_buffer) {
-        return true;
-    } else {
-        return false;
-    }
+    return ringbuffer->write_point - ringbuffer->read_point >= ringbuffer->size_buffer;
 }
 
 int64_t i2c_ringbuf_get_size_using(I2C_RINGBUFFER *ringbuffer) {
@@ -172,7 +168,7 @@ int16_t i2c_ringbuf_write(I2C_RB_DATA *input, I2C_RINGBUFFER *ringbuffer) {
         return -1; // buffer is full
     }
 
-    memcpy(ringbuffer->buffer + (ringbuffer->write_point), input, sizeof(I2C_RB_DATA));
+    memcpy(ringbuffer->buffer + ringbuffer->write_point, input, sizeof(I2C_RB_DATA));
     ringbuffer->write_point++;
     if (ringbuffer->write_point >= ringbuffer->size_buffer) {
         ringbuffer->write_point = 0;
@@ -186,7 +182,7 @@ int16_t i2c_ringbuf_read(I2C_RB_DATA *output, I2C_RINGBUFFER *ringbuffer) {
         return -1; // buffer is empty
     }
 
-    memcpy(output, ringbuffer->buffer + (ringbuffer->read_point), sizeof(I2C_RB_DATA));
+    memcpy(output, ringbuffer->buffer + ringbuffer->read_point, sizeof(I2C_RB_DATA));
     ringbuffer->read_point++;
     if (ringbuffer->read_point >= ringbuffer->size_buffer) {
         ringbuffer->read_point = 0;

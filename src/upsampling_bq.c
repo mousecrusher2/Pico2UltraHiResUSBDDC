@@ -105,7 +105,7 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_2x_3)(
 
     // サンプル数を2倍にする NOS方式
     while (length_buffer--) {
-        *(p_NOS_buffer++) = *(p_in);
+        *(p_NOS_buffer++) = *p_in;
         *(p_NOS_buffer++) = *(p_in++);
     }
 
@@ -133,9 +133,9 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_4x_0)(
 
     // サンプル数を4倍にする NOS方式
     while (length_buffer--) {
-        *(p_NOS_buffer++) = *(p_in);
-        *(p_NOS_buffer++) = *(p_in);
-        *(p_NOS_buffer++) = *(p_in);
+        *(p_NOS_buffer++) = *p_in;
+        *(p_NOS_buffer++) = *p_in;
+        *(p_NOS_buffer++) = *p_in;
         *(p_NOS_buffer++) = *(p_in++);
     }
 

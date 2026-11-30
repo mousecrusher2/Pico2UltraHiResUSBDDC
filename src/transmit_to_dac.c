@@ -50,7 +50,7 @@ static uint offset;
 typedef enum {
     DMA_CH_STATE_IDLE = 0,
     DMA_CH_STATE_ARMED,
-    DMA_CH_STATE_RUNNING
+    DMA_CH_STATE_RUNNING,
 } dma_ch_state_t;
 
 static volatile int dma_ch[DMA_TX_CHAIN_CHANNELS];
@@ -87,12 +87,10 @@ static void __not_in_flash_func(dma_tx_chain_service)(void) {
             if (busy) {
                 dma_ch_state[i] = DMA_CH_STATE_RUNNING;
             }
-        } else if (dma_ch_state[i] == DMA_CH_STATE_RUNNING) {
-            if (!busy) {
-                dma_ch_state[i] = DMA_CH_STATE_IDLE;
-                if (dma_tx.using > 0) {
-                    dma_tx.using--;
-                }
+        } else if (dma_ch_state[i] == DMA_CH_STATE_RUNNING && !busy) {
+            dma_ch_state[i] = DMA_CH_STATE_IDLE;
+            if (dma_tx.using > 0) {
+                dma_tx.using--;
             }
         }
     }
