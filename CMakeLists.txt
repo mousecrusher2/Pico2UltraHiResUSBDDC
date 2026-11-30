@@ -135,6 +135,7 @@ set_property(SOURCE ${OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
         -Wredundant-decls
         -Wshadow
         -Wstrict-prototypes
+        -Wsuggest-attribute=noreturn
         -Wswitch-default
         -Wswitch-enum
         -Wundef

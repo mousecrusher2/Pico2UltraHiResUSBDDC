@@ -46,7 +46,7 @@ static int64_t core1_wake_callback(__unused alarm_id_t id, __unused void *user_d
     return 0;
 }
 
-void core1_main(void) {
+_Noreturn void core1_main(void) {
     // I2S初期化
     init_i2s_interface();
 
