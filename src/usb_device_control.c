@@ -412,7 +412,8 @@ static void as_sync_packet(struct usb_endpoint *ep) {
 
     // Feedbackパラメータ計算 アップサンプリングバッファの使用率でFBをかけている
     float ratio = get_ratio_upsampling_core0(audio_state.freq);
-    float deviation = (SIZE_BUFFER_FB_THRESHOLD - get_size_using(&buffer_upsr_data_Lch_0)) / ratio;
+    int32_t level_diff = SIZE_BUFFER_FB_THRESHOLD - get_size_using(&buffer_upsr_data_Lch_0);
+    float deviation = (float)level_diff / ratio;
     int32_t adjust_value = saturation_i32((int32_t)deviation, FB_ADJ_LIMIT, -FB_ADJ_LIMIT);
 
     uint32_t feedback_fs = audio_state.freq + adjust_value;

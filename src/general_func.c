@@ -140,7 +140,7 @@ void setup_I2C(void) {
 void volume_control(void) {
     if (!audio_state.mute) {
         if (ENABLE_ESS_DAC_VOLUME) {
-            audio_state.vol_float = 1.0;
+            audio_state.vol_float = 1.0F;
             ess_dac_volume();
         } else {
             audio_state.vol_float = saturation_f32(
@@ -150,6 +150,6 @@ void volume_control(void) {
             );
         }
     } else {
-        audio_state.vol_float = 0.;
+        audio_state.vol_float = 0.0F;
     }
 }

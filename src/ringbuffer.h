@@ -24,8 +24,8 @@ typedef struct RB {
 int16_t initialize_ringbuffer(uint32_t size, bool no_spinlock, RINGBUFFER *ringbuffer);
 void clear_ringbuffer(RINGBUFFER *ringbuffer);
 bool ringbuffer_is_full(RINGBUFFER *ringbuffer);
-int64_t get_size_using(RINGBUFFER *ringbuffer);
-int64_t get_size_remain(RINGBUFFER *ringbuffer);
+int32_t get_size_using(RINGBUFFER *ringbuffer);
+int32_t get_size_remain(RINGBUFFER *ringbuffer);
 uint32_t get_read_point(RINGBUFFER *ringbuffer);
 uint32_t get_write_point(RINGBUFFER *ringbuffer);
 int16_t ringbuf_read_spinlock(int32_t *output, RINGBUFFER *ringbuffer);

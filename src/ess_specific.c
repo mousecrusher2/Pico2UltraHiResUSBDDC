@@ -535,7 +535,7 @@ void ess_dac_volume(void) {
         I2C_RB_DATA i2c_rb_buf;
 
         if (KIND_ESS_DAC == ES9038Q2M) {
-            float vol_dB_2 = -saturation_f32((float)audio_state.acq_volume / 128.0, 0.0, -256.0);
+            float vol_dB_2 = -saturation_f32((float)audio_state.acq_volume / 128.0F, 0.0F, -256.0F);
             i2cbuf[0] = 0x0F; // Resister #15 volume1
             i2cbuf[1] = (uint8_t)vol_dB_2;
             i2cbuf[2] = (uint8_t)vol_dB_2;
@@ -570,7 +570,7 @@ void ess_dac_volume(void) {
                 i2c_ringbuf_write(&i2c_rb_buf, &i2c_ringbuffer0);
             }
         } else if (KIND_ESS_DAC == ES9039Q2M) {
-            float vol_dB_2 = -saturation_f32((float)audio_state.acq_volume / 128.0, 0.0, -256.0);
+            float vol_dB_2 = -saturation_f32((float)audio_state.acq_volume / 128.0F, 0.0F, -256.0F);
             i2cbuf[0] = 0x4A; // Resister #74 volume ch1
             i2cbuf[1] = (uint8_t)vol_dB_2;
             i2cbuf[2] = (uint8_t)vol_dB_2;
@@ -625,7 +625,7 @@ void ess_dac_volume(void) {
                 i2c_ringbuf_write(&i2c_rb_buf, &i2c_ringbuffer0);
             }
         } else if (KIND_ESS_DAC == ES9039PRO) {
-            float vol_dB_2 = -saturation_f32((float)audio_state.acq_volume / 128.0, 0.0, -256.0);
+            float vol_dB_2 = -saturation_f32((float)audio_state.acq_volume / 128.0F, 0.0F, -256.0F);
             i2cbuf[0] = 0x4A; // Resister #74 volume ch1
             i2cbuf[1] = (uint8_t)vol_dB_2;
             i2cbuf[2] = (uint8_t)vol_dB_2;
