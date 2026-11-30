@@ -43,7 +43,7 @@ void gpio_out_set_offtime(uint32_t offtime_);
 void initialize_gpio_debugging(uint8_t gpio0, uint8_t gpio1, uint8_t gpio2, uint8_t gpio3);
 void gpio_toggle(uint8_t gpio);
 void uint8_to_single_gpio(uint8_t gpio, uint8_t in_value);
-void uint16_to_gpio(int16_t in_value);
+void uint16_to_gpio(uint16_t in_value);
 void uint8_to_gpio(uint8_t in_value);
 
 #endif

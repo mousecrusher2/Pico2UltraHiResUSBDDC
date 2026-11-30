@@ -61,7 +61,7 @@ void uint8_to_single_gpio(uint8_t gpio, uint8_t in_value) {
     sleep_us(1);
 }
 
-void uint16_to_gpio(int16_t in_value) {
+void uint16_to_gpio(uint16_t in_value) {
     value2gpio outvalue;
     outvalue.vUINT16_T = in_value;
 
