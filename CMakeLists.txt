@@ -153,6 +153,16 @@ set_property(SOURCE ${OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
         -Wzero-as-null-pointer-constant
 )
 
+# 外部のソースには、別の型のポインタで読み書きするstrict aliasing違反がある
+# LTOでも、このソースの関数がインライン展開された関数に引き継がれる
+set_property(SOURCE
+        external/CMSIS/DSP/Source/TransformFunctions/arm_bitreversal2.c
+        external/CMSIS/DSP/Source/TransformFunctions/arm_cfft_f32.c
+        ${CMAKE_CURRENT_LIST_DIR}/external/pico-extras/src/rp2_common/usb_device/usb_device.c
+        ${CMAKE_CURRENT_LIST_DIR}/external/pico-extras/src/rp2_common/usb_device/usb_stream_helper.c
+        APPEND PROPERTY COMPILE_OPTIONS -fno-strict-aliasing
+)
+
 target_link_libraries(Pico2UltraHiResUSBDDC PRIVATE
         pico_stdlib
         pico_multicore
