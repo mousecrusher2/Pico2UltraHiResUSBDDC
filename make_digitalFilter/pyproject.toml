@@ -4,7 +4,6 @@ version = "0.1.0"
 description = "Digital filter design and coefficient generation scripts"
 requires-python = ">=3.15"
 dependencies = [
-    "control>=0.10.2",
     "matplotlib>=3.11.2",
     "numpy>=2.5.5",
     "scipy>=1.18.1",
