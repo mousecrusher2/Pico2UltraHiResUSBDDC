@@ -66,7 +66,6 @@ extern const uint32_t size_coef_fir_filter_2x_1;
 extern const float coef_fir_filter_2x_2[SIZE_FIR_FILTER_2];
 extern const uint32_t size_coef_fir_filter_2x_2;
 extern const float coef_fir_filter_384k_linear[SIZE_FIR_FILTER_384K];
-extern const float coef_fir_filter_384k[SIZE_FIR_FILTER_384K];
 extern const uint32_t size_coef_fir_filter_384k;
 
 void init_upsampling_filter(void);
