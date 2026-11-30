@@ -195,6 +195,7 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
     int32_t size_buf = get_size_using(&buffer_ep_Lch);
     uint16_t ratio = get_ratio_upsampling_core0(audio_state.freq);
     uint32_t save;
+    const FFT_FIR_PROFILE *profile;
     bool is_44k1_family =
         (audio_state.freq == 44100 || audio_state.freq == 88200 || audio_state.freq == 176400);
 
@@ -265,10 +266,13 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
 
         const float *hb_even = is_44k1_family ? fft_fir_halfband_even_44 : fft_fir_halfband_even_48;
         float hb_center = is_44k1_family ? fft_fir_halfband_center_44 : fft_fir_halfband_center_48;
+        // 係数によっては44.1kHz系と48kHz系の値が同じになる
+        // NOLINTBEGIN(bugprone-branch-clone)
         uint32_t hb_len =
             is_44k1_family ? FFT_FIR_HALF_BAND_EVEN_TAPS_44 : FFT_FIR_HALF_BAND_EVEN_TAPS_48;
         uint32_t hb_center_index =
             is_44k1_family ? FFT_FIR_HALF_BAND_CENTER_INDEX_44 : FFT_FIR_HALF_BAND_CENTER_INDEX_48;
+        // NOLINTEND(bugprone-branch-clone)
         float *hb_state_L = is_44k1_family ? hb_state_L_44 : hb_state_L_48;
         float *hb_state_R = is_44k1_family ? hb_state_R_44 : hb_state_R_48;
 
@@ -301,8 +305,7 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
     }
 
 single_stage:
-    const FFT_FIR_PROFILE *profile =
-        fft_fir_core0_select_profile(audio_state.freq, ratio, is_high_power_mode);
+    profile = fft_fir_core0_select_profile(audio_state.freq, ratio, is_high_power_mode);
     if (profile == NULL) {
         return;
     }
@@ -406,10 +409,13 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
             is_44k1_family ? fft_fir_halfband_even_44_hi : fft_fir_halfband_even_48_hi;
         float hb_center =
             is_44k1_family ? fft_fir_halfband_center_44_hi : fft_fir_halfband_center_48_hi;
+        // 係数によっては44.1kHz系と48kHz系の値が同じになる
+        // NOLINTBEGIN(bugprone-branch-clone)
         uint32_t hb_len =
             is_44k1_family ? FFT_FIR_HALF_BAND_EVEN_TAPS_44_HI : FFT_FIR_HALF_BAND_EVEN_TAPS_48_HI;
         uint32_t hb_center_index = is_44k1_family ? FFT_FIR_HALF_BAND_CENTER_INDEX_44_HI
                                                   : FFT_FIR_HALF_BAND_CENTER_INDEX_48_HI;
+        // NOLINTEND(bugprone-branch-clone)
         float *hb_state_L = is_44k1_family ? hb_state_core1_L_44_hi : hb_state_core1_L_48_hi;
         float *hb_state_R = is_44k1_family ? hb_state_core1_R_44_hi : hb_state_core1_R_48_hi;
         halfband_interp2(

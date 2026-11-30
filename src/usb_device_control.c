@@ -451,6 +451,8 @@ static bool do_get_current(struct usb_setup_packet *setup) {
                 usb_start_tiny_control_in_transfer(audio_state.acq_volume, 2);
                 return true;
             }
+            default:
+                break;
         }
     } else if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK)
                == USB_REQ_TYPE_RECIPIENT_ENDPOINT) {
@@ -471,6 +473,8 @@ static bool do_get_minimum(struct usb_setup_packet *setup) {
                 usb_start_tiny_control_in_transfer(MIN_VOLUME, 2);
                 return true;
             }
+            default:
+                break;
         }
     }
     return false;
@@ -485,6 +489,8 @@ static bool do_get_maximum(struct usb_setup_packet *setup) {
                 usb_start_tiny_control_in_transfer(MAX_VOLUME, 2);
                 return true;
             }
+            default:
+                break;
         }
     }
     return false;
@@ -499,6 +505,8 @@ static bool do_get_resolution(struct usb_setup_packet *setup) {
                 usb_start_tiny_control_in_transfer(VOLUME_RESOLUTION, 2);
                 return true;
             }
+            default:
+                break;
         }
     }
     return false;
@@ -536,6 +544,8 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
                     audio_set_volume(*(int16_t *)buffer->data);
                     break;
                 }
+                default:
+                    break;
             }
         } else if (audio_control_cmd_t.type == USB_REQ_TYPE_RECIPIENT_ENDPOINT) {
             if (audio_control_cmd_t.cs == ENDPOINT_FREQ_CONTROL) {

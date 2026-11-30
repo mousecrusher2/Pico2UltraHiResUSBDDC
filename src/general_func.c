@@ -22,6 +22,8 @@
 static void renew_cpu_clock(bool is_high_power) {
     // CPUクロックを再設定
     switch (audio_state.freq) {
+        // 設定によっては44.1kHz系と48kHz系のクロックが同じになる
+        // NOLINTNEXTLINE(bugprone-branch-clone)
         case 192000:
         case 96000:
         case 48000:
@@ -92,6 +94,8 @@ void renew_clock_idle_down(bool enter) {
     if (enter) {
         // Downclock: LP settings regardless of the logical mode.
         switch (audio_state.freq) {
+            // 設定によっては44.1kHz系と48kHz系のクロックが同じになる
+            // NOLINTNEXTLINE(bugprone-branch-clone)
             case 192000:
             case 96000:
             case 48000:

@@ -40,7 +40,7 @@ typedef struct {
     volatile uint32_t prev_write_length;
 } DMA_TX_STRUCTURE;
 
-static const PIO pio = pio0;
+static pio_hw_t *const pio = pio0;
 static const uint sm = 0;
 static pio_sm_config sm_config;
 static uint offset;

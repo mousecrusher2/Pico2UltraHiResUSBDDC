@@ -140,10 +140,13 @@
 #define AUDIO_INITIAL_FREQ (44100)
 
 // アップサンプリング倍率(Core0)
+// 設定によってはHPとLPの値が同じになる
+// NOLINTBEGIN(bugprone-branch-clone)
 #define CORE0_UP_RATIO_MAX \
     ((CORE0_UP_RATIO_HP) > (CORE0_UP_RATIO_LP) ? (CORE0_UP_RATIO_HP) : (CORE0_UP_RATIO_LP))
 #define CORE1_UP_RATIO_MAX \
     ((CORE1_UP_RATIO_HP) > (CORE1_UP_RATIO_LP) ? (CORE1_UP_RATIO_HP) : (CORE1_UP_RATIO_LP))
+// NOLINTEND(bugprone-branch-clone)
 
 // FIR Filter Type: LINEAR or MINIMUM (Unavailable)
 #define LINEAR
@@ -298,6 +301,8 @@ static inline uint16_t get_ratio_upsampling_core0(uint32_t freq) {
 }
 
 static inline uint16_t get_ratio_upsampling_core1(void) {
+    // 設定によってはHPとLPの値が同じになる
+    // NOLINTNEXTLINE(bugprone-branch-clone)
     uint16_t ratio = is_high_power_mode ? CORE1_UP_RATIO_HP : CORE1_UP_RATIO_LP;
     if (ratio == 0) {
         return 1;
