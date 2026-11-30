@@ -37,7 +37,7 @@
 //   - playing but nothing to submit (TX ring full): CORE1_WFI_PLAY_US (250us)
 //     (DMA completion is polled, not IRQ-driven, so we must keep waking
 //      promptly to re-arm DMA; 250us is far below one 2ms chunk => safe)
-#define CORE1_WAKE_ALARM (2u)
+#define CORE1_WAKE_ALARM (2U)
 static alarm_pool_t *core1_wake_pool = NULL;
 
 // One-shot wake callback: does nothing but generate the Core1 TIMER_IRQ_2

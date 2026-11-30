@@ -144,9 +144,9 @@ void volume_control(void) {
             ess_dac_volume();
         } else {
             audio_state.vol_float = saturation_f32(
-                powf(10.0f, (float)audio_state.acq_volume / (float)VOLUME_RESOLUTION / 20.0f),
-                1.0f,
-                0.0f
+                powf(10.0F, (float)audio_state.acq_volume / (float)VOLUME_RESOLUTION / 20.0F),
+                1.0F,
+                0.0F
             );
         }
     } else {

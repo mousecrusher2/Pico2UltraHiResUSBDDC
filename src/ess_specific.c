@@ -546,11 +546,11 @@ void ess_dac_volume(void) {
             // THD compensationの音量による影響を補正する
             if (ENABLE_ESS_THD_COMPEN_VOL_CORR && ENABLE_ESS_DAC_THD_COMPEN) {
                 float vol = saturation_f32(
-                    powf(10.0f, (float)audio_state.acq_volume / (float)VOLUME_RESOLUTION / 20.0f),
-                    1.0f,
-                    0.001f
+                    powf(10.0F, (float)audio_state.acq_volume / (float)VOLUME_RESOLUTION / 20.0F),
+                    1.0F,
+                    0.001F
                 );
-                float log10_vol = log10f(vol * 10.0f);
+                float log10_vol = log10f(vol * 10.0F);
                 float compen_c2 = ((float)ESS_THD_COMPEN_C2) * log10_vol;
                 float compen_c3 = ((float)ESS_THD_COMPEN_C3) * log10_vol;
                 i2cbuf[0] = 0x16; // THD Compensation start address
@@ -581,11 +581,11 @@ void ess_dac_volume(void) {
             // THD compensationの音量による影響を補正する
             if (ENABLE_ESS_THD_COMPEN_VOL_CORR && ENABLE_ESS_DAC_THD_COMPEN) {
                 float vol = saturation_f32(
-                    powf(10.0f, (float)audio_state.acq_volume / (float)VOLUME_RESOLUTION / 20.0f),
-                    1.0f,
-                    0.001f
+                    powf(10.0F, (float)audio_state.acq_volume / (float)VOLUME_RESOLUTION / 20.0F),
+                    1.0F,
+                    0.001F
                 );
-                float log10_vol = log10f(vol * 10.0f);
+                float log10_vol = log10f(vol * 10.0F);
                 float compen_c2 = ((float)ESS_THD_COMPEN_C2) * log10_vol;
                 float compen_c3 = ((float)ESS_THD_COMPEN_C3) * log10_vol;
                 uint8_t c2_l = (uint8_t)(((int16_t)compen_c2) & 0xFF);
@@ -642,11 +642,11 @@ void ess_dac_volume(void) {
             // THD compensationの音量による影響を補正する
             if (ENABLE_ESS_THD_COMPEN_VOL_CORR && ENABLE_ESS_DAC_THD_COMPEN) {
                 float vol = saturation_f32(
-                    powf(10.0f, (float)audio_state.acq_volume / (float)VOLUME_RESOLUTION / 20.0f),
-                    1.0f,
-                    0.001f
+                    powf(10.0F, (float)audio_state.acq_volume / (float)VOLUME_RESOLUTION / 20.0F),
+                    1.0F,
+                    0.001F
                 );
-                float log10_vol = log10f(vol * 10.0f);
+                float log10_vol = log10f(vol * 10.0F);
                 float compen_c2 = ((float)ESS_THD_COMPEN_C2) * log10_vol;
                 float compen_c3 = ((float)ESS_THD_COMPEN_C3) * log10_vol;
                 uint8_t c2_l = (uint8_t)(((int16_t)compen_c2) & 0xFF);

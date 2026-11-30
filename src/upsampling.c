@@ -56,13 +56,13 @@ static void __not_in_flash_func(halfband_interp2)(
         }
         state[0] = input[n];
 
-        float acc = 0.0f;
+        float acc = 0.0F;
         for (uint32_t i = 0; i < even_taps_len; i++) {
             acc += even_taps[i] * state[i];
         }
 
-        output[(n * 2u)] = acc;
-        output[(n * 2u) + 1u] = center * state[center_index];
+        output[(n * 2U)] = acc;
+        output[(n * 2U) + 1U] = center * state[center_index];
     }
 }
 
@@ -131,8 +131,8 @@ static void __not_in_flash_func(polyphase_interp2)(
         }
         state->hist[idx] = input[n];
 
-        float acc_even = 0.0f;
-        float acc_odd = 0.0f;
+        float acc_even = 0.0F;
+        float acc_odd = 0.0F;
         uint32_t h = idx;
         for (uint32_t k = 0; k < phase_len; k++) {
             float sample = state->hist[h];
@@ -145,8 +145,8 @@ static void __not_in_flash_func(polyphase_interp2)(
             }
         }
 
-        output[(n * 2u)] = acc_even;
-        output[(n * 2u) + 1u] = acc_odd;
+        output[(n * 2U)] = acc_even;
+        output[(n * 2U) + 1U] = acc_odd;
     }
     state->index = idx;
 }
@@ -162,7 +162,7 @@ uint32_t upsampling_core1_get_block_len(void) {
 
     uint32_t freq_in = audio_state.freq * get_ratio_upsampling_core0(audio_state.freq);
     uint32_t freq_out = freq_in * ratio;
-    if (freq_out == 1536000u) {
+    if (freq_out == 1536000U) {
         return 0;
     }
 #if CORE1_FIR_MODE == CORE1_FIR_MODE_POLYPHASE
@@ -234,7 +234,7 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
 
         uint32_t input_len = profile_stage1->input_len;
         uint32_t stage1_out_len = input_len * stage1_ratio;
-        uint32_t output_len = stage1_out_len * 2u;
+        uint32_t output_len = stage1_out_len * 2U;
         if (output_len != (input_len * ratio)) {
             goto single_stage;
         }
@@ -395,7 +395,7 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
             }
             polyphase_interp2(profile, in_L, out_L, length, &core1_poly_state_L);
             polyphase_interp2(profile, in_R, out_R, length, &core1_poly_state_R);
-            return length * 2u;
+            return length * 2U;
         }
     }
 #elif CORE1_FIR_MODE == CORE1_FIR_MODE_HALF_BAND
@@ -432,7 +432,7 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
             hb_center_index,
             hb_state_R
         );
-        return length * 2u;
+        return length * 2U;
     }
 #endif
     const FFT_FIR_PROFILE *profile =

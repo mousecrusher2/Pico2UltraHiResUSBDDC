@@ -30,7 +30,7 @@ AlignTrailingComments:
 ReflowComments: IndentOnly
 NumericLiteralCase:
   HexDigit: Upper
-  Suffix: Lower
+  Suffix: Upper
 
 # 対応するヘッダ、標準ライブラリ、外部依存、内部の順
 # 外部依存は<>、内部は""で書く

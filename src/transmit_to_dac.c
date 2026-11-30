@@ -253,8 +253,8 @@ void __not_in_flash_func(dma_tx_start)(void) {
             uint32_t core1_block_len = upsampling_core1_get_block_len();
             int32_t max_in_len = (int32_t)(sizeof(from_core0_Lch) / sizeof(from_core0_Lch[0]));
             int32_t transmit_ref_size =
-                (int32_t)(audio_state.freq * get_ratio_upsampling_core0(audio_state.freq) / 1000.0f
-                          * (CORE1_PROCESS_US / 1000.0f));
+                (int32_t)(audio_state.freq * get_ratio_upsampling_core0(audio_state.freq) / 1000.0F
+                          * (CORE1_PROCESS_US / 1000.0F));
             if (transmit_ref_size > max_in_len) {
                 transmit_ref_size = max_in_len;
             }
@@ -363,7 +363,7 @@ void dma_stop_and_clear(void) {
     }
 
     // DMAステータスをリセット
-    dma_hw->ints0 = (1u << dma_ch[0]) | (1u << dma_ch[1]);
+    dma_hw->ints0 = (1U << dma_ch[0]) | (1U << dma_ch[1]);
 
     // FIFOバッファをクリア
     pio_sm_clear_fifos(pio0, 0);

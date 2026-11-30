@@ -215,7 +215,7 @@ void i2c_dma_stop_and_clear(void) {
     dma_channel_abort(dma_ch);
 
     // DMAステータスをリセット
-    dma_hw->ints1 = (1u << dma_ch);
+    dma_hw->ints1 = (1U << dma_ch);
 
     is_transferring_data = false;
 }

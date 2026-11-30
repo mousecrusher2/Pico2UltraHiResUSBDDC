@@ -29,20 +29,20 @@ static char *descriptor_strings[] = {MFG_NAME, DEVICE_NAME, WEBSITE_ADDR};
 // todo fix these
 // VENDOR_ID
 // PRODUCT_ID
-#define VENDOR_ID (0x2E8Au)
-#define PRODUCT_ID (0xFEDDu)
+#define VENDOR_ID (0x2E8AU)
+#define PRODUCT_ID (0xFEDDU)
 
-#define AUDIO_OUT_ENDPOINT (0x01u)
-#define AUDIO_IN_ENDPOINT 0x82u
+#define AUDIO_OUT_ENDPOINT (0x01U)
+#define AUDIO_IN_ENDPOINT 0x82U
 
 #define AUDIO_MAX_SAMPLE_NUM (96 + 1) // (96kHz/1kHz +2)
 #define AUDIO_MAX_PACKET_SIZE \
     (2 * 3 * AUDIO_MAX_SAMPLE_NUM) // 2ch * 3byte/ch * (freq[kHz / 1[kHz] + 1)
 
-#define FEATURE_MUTE_CONTROL (1u)
-#define FEATURE_VOLUME_CONTROL (2u)
+#define FEATURE_MUTE_CONTROL (1U)
+#define FEATURE_VOLUME_CONTROL (2U)
 
-#define ENDPOINT_FREQ_CONTROL (1u)
+#define ENDPOINT_FREQ_CONTROL (1U)
 
 static void _as_audio_packet(struct usb_endpoint *ep);
 
@@ -415,8 +415,8 @@ static void _as_sync_packet(struct usb_endpoint *ep) {
     uint32_t feedback = (feedback_fs << 14) / 1000;
 
     buffer->data[0] = feedback;
-    buffer->data[1] = feedback >> 8u;
-    buffer->data[2] = feedback >> 16u;
+    buffer->data[1] = feedback >> 8U;
+    buffer->data[2] = feedback >> 16U;
 
     usb_grow_transfer(ep->current_transfer, 1);
     usb_packet_done(ep);
@@ -437,7 +437,7 @@ static struct usb_transfer as_sync_transfer;
 
 static bool do_get_current(struct usb_setup_packet *setup) {
     if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK) == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
-        switch (setup->wValue >> 8u) {
+        switch (setup->wValue >> 8U) {
             case FEATURE_MUTE_CONTROL: {
                 usb_start_tiny_control_in_transfer(audio_state.mute, 1);
                 return true;
@@ -449,7 +449,7 @@ static bool do_get_current(struct usb_setup_packet *setup) {
         }
     } else if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK)
                == USB_REQ_TYPE_RECIPIENT_ENDPOINT) {
-        if ((setup->wValue >> 8u) == ENDPOINT_FREQ_CONTROL) {
+        if ((setup->wValue >> 8U) == ENDPOINT_FREQ_CONTROL) {
             usb_start_tiny_control_in_transfer(audio_state.freq, 3);
             return true;
         }
@@ -461,7 +461,7 @@ static bool do_get_minimum(struct usb_setup_packet *setup) {
     //    usb_debug("AUDIO_REQ_GET_MIN\n");
 
     if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK) == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
-        switch (setup->wValue >> 8u) {
+        switch (setup->wValue >> 8U) {
             case FEATURE_VOLUME_CONTROL: {
                 usb_start_tiny_control_in_transfer(MIN_VOLUME, 2);
                 return true;
@@ -475,7 +475,7 @@ static bool do_get_maximum(struct usb_setup_packet *setup) {
     //    usb_debug("AUDIO_REQ_GET_MAX\n");
 
     if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK) == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
-        switch (setup->wValue >> 8u) {
+        switch (setup->wValue >> 8U) {
             case FEATURE_VOLUME_CONTROL: {
                 usb_start_tiny_control_in_transfer(MAX_VOLUME, 2);
                 return true;
@@ -489,7 +489,7 @@ static bool do_get_resolution(struct usb_setup_packet *setup) {
     //    usb_debug("AUDIO_REQ_GET_RES\n");
 
     if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK) == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
-        switch (setup->wValue >> 8u) {
+        switch (setup->wValue >> 8U) {
             case FEATURE_VOLUME_CONTROL: {
                 usb_start_tiny_control_in_transfer(VOLUME_RESOLUTION, 2);
                 return true;
@@ -534,7 +534,7 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
             }
         } else if (audio_control_cmd_t.type == USB_REQ_TYPE_RECIPIENT_ENDPOINT) {
             if (audio_control_cmd_t.cs == ENDPOINT_FREQ_CONTROL) {
-                uint32_t new_freq = (*(uint32_t *)buffer->data) & 0x00FFFFFFu;
+                uint32_t new_freq = (*(uint32_t *)buffer->data) & 0x00FFFFFFU;
                 if (audio_state.freq != new_freq) {
                     audio_state.freq = new_freq;
                     if (USE_ESS_DAC && KIND_ESS_DAC == ES9038Q2M) {
@@ -590,8 +590,8 @@ static bool do_set_current(struct usb_setup_packet *setup) {
         audio_control_cmd_t.cmd = AUDIO_REQ_SetCurrent;
         audio_control_cmd_t.type = setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK;
         audio_control_cmd_t.len = (uint8_t)setup->wLength;
-        audio_control_cmd_t.unit = setup->wIndex >> 8u;
-        audio_control_cmd_t.cs = setup->wValue >> 8u;
+        audio_control_cmd_t.unit = setup->wIndex >> 8U;
+        audio_control_cmd_t.cs = setup->wValue >> 8U;
         audio_control_cmd_t.cn = (uint8_t)setup->wValue;
         usb_start_control_out_transfer(&_audio_cmd_transfer_type);
         return true;
@@ -706,7 +706,7 @@ static void _as_audio_packet(struct usb_endpoint *ep) {
     static uint16_t last_ratio = 0;
     static uint16_t last_ratio_core1 = 0;
     static bool last_power = false;
-    static float fft_gain_ratio = 1.0f;
+    static float fft_gain_ratio = 1.0F;
 
     // usb epデータコピー
     length = usb_ep_data_acquire(audio_state.bit_depth, ep_in, length, ep_Lch, ep_Rch);
@@ -718,7 +718,7 @@ static void _as_audio_packet(struct usb_endpoint *ep) {
     uint16_t ratio_core1 = get_ratio_upsampling_core1();
     if (audio_state.freq != last_freq || ratio != last_ratio || ratio_core1 != last_ratio_core1
         || power_mode != last_power) {
-        float gain_core0 = 1.0f;
+        float gain_core0 = 1.0F;
         if (ratio == 8 && !power_mode) {
             const FFT_FIR_PROFILE *profile_stage1 =
                 fft_fir_core0_select_profile(audio_state.freq, 4, power_mode);
@@ -727,20 +727,20 @@ static void _as_audio_packet(struct usb_endpoint *ep) {
             } else {
                 const FFT_FIR_PROFILE *profile =
                     fft_fir_core0_select_profile(audio_state.freq, ratio, power_mode);
-                gain_core0 = profile ? profile->gain_ratio : 1.0f;
+                gain_core0 = profile ? profile->gain_ratio : 1.0F;
             }
         } else {
             const FFT_FIR_PROFILE *profile =
                 fft_fir_core0_select_profile(audio_state.freq, ratio, power_mode);
-            gain_core0 = profile ? profile->gain_ratio : 1.0f;
+            gain_core0 = profile ? profile->gain_ratio : 1.0F;
         }
 
-        float gain_core1 = 1.0f;
+        float gain_core1 = 1.0F;
         if (ratio_core1 > 1) {
             uint32_t freq_in = audio_state.freq * get_ratio_upsampling_core0(audio_state.freq);
             const FFT_FIR_PROFILE *profile =
                 fft_fir_core0_select_profile(freq_in, ratio_core1, power_mode);
-            gain_core1 = profile ? profile->gain_ratio : 1.0f;
+            gain_core1 = profile ? profile->gain_ratio : 1.0F;
         }
         fft_gain_ratio = gain_core0 * gain_core1;
         last_freq = audio_state.freq;

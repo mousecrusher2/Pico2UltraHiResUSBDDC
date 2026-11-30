@@ -18,7 +18,7 @@
 
 #define FFT_FIR_PACKED_LEN (FFT_FIR_MAX_PACKED_LEN)
 #define FFT_FIR_TIME_LEN (FFT_FIR_MAX_FFT_LEN)
-#define FFT_FIR_RFFT_CACHE_SLOTS (4u)
+#define FFT_FIR_RFFT_CACHE_SLOTS (4U)
 
 static float fft_time[FFT_FIR_TIME_LEN];
 static float fft_freq[FFT_FIR_PACKED_LEN];
@@ -162,7 +162,7 @@ static void __not_in_flash_func(fft_fir_process_channel)(
             );
         } else if (head_parts == 2) {
             const float *x0 = state->head_x_hist[state->head_hist_index];
-            const float *x1 = state->head_x_hist[state->head_hist_index ^ 1u];
+            const float *x1 = state->head_x_hist[state->head_hist_index ^ 1U];
             rfft_packed_mul_store(fft_freq, x0, h_phase, head_fft_len);
             rfft_packed_mul_accum(fft_freq, x1, h_phase + head_fft_len, fft_time, head_fft_len);
         } else {
@@ -229,7 +229,7 @@ static void __not_in_flash_func(fft_fir_process_channel)(
                     rfft_packed_mul_store(fft_freq, x0, h_phase, tail_fft_len);
                 } else if (tail_parts == 2) {
                     const float *x0 = state->tail_x_hist[state->tail_hist_index];
-                    const float *x1 = state->tail_x_hist[state->tail_hist_index ^ 1u];
+                    const float *x1 = state->tail_x_hist[state->tail_hist_index ^ 1U];
                     rfft_packed_mul_store(fft_freq, x0, h_phase, tail_fft_len);
                     rfft_packed_mul_accum(
                         fft_freq,
