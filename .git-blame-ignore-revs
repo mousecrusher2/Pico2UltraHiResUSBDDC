@@ -1,2 +1,5 @@
 # clang-formatでsrcを整形。
 7a1d7313c37a88ebb17af12fcd07102da3c458fc
+
+# ruff formatでmake_digitalFilterを整形。
+2ddabcfc0bf84af8e708c3b3e4af7213aa51165c
