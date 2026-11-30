@@ -370,18 +370,17 @@ static uint32_t buffer_length_limiter(uint32_t freq, uint32_t length) {
 }
 
 // USB EPバッファ取得処理
+// epはUSBコントローラと共有するDPRAMなので、volatileで読み書きする
 static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
     uint32_t bit_depth,
-    const void *ep,
+    const volatile void *ep,
     uint32_t in_length,
     float *buf_left_ch,
     float *buf_right_ch
 ) {
     uint32_t sample_num;
     // USBのバッファは64byte単位で割り当てられるので、16bit単位で読み出せる
-    const int16_t *i16_ep = ep;
-    const uint16_t *u16_ep = ep; // 24bitデータ処理のため int16_t -> uint16_t 型に変更
-    volatile int32_t data = INT32_C(0);
+    const volatile uint16_t *u16_ep = ep;
     uint32_t length = UINT32_C(0);
     uint32_t count = UINT32_C(0);
 
@@ -391,10 +390,12 @@ static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
             length = buffer_length_limiter(audio_state.freq, length);
             sample_num = length;
             while (sample_num--) {
-                data = (int32_t)((uint32_t)u16_ep[0] | ((uint32_t)u16_ep[1] << UINT32_C(16)));
-                buf_left_ch[count] = (float)data;
-                data = (int32_t)((uint32_t)u16_ep[2] | ((uint32_t)u16_ep[3] << UINT32_C(16)));
-                buf_right_ch[count] = (float)data;
+                uint32_t data0 = u16_ep[0];
+                uint32_t data1 = u16_ep[1];
+                uint32_t data2 = u16_ep[2];
+                uint32_t data3 = u16_ep[3];
+                buf_left_ch[count] = (float)(int32_t)(data0 | (data1 << UINT32_C(16)));
+                buf_right_ch[count] = (float)(int32_t)(data2 | (data3 << UINT32_C(16)));
                 u16_ep += UINT32_C(4);
                 count++;
             }
@@ -405,12 +406,13 @@ static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
             length = buffer_length_limiter(audio_state.freq, length);
             sample_num = length;
             while (sample_num--) {
-                data = (int32_t)(((uint32_t)u16_ep[0] << UINT32_C(8))
-                                 | ((uint32_t)u16_ep[1] << UINT32_C(24)));
-                buf_left_ch[count] = (float)data;
-                data = (int32_t)(((uint32_t)u16_ep[1] & UINT32_C(0xFF00))
-                                 | ((uint32_t)u16_ep[2] << UINT32_C(16)));
-                buf_right_ch[count] = (float)data;
+                uint32_t data0 = u16_ep[0];
+                uint32_t data1 = u16_ep[1];
+                uint32_t data2 = u16_ep[2];
+                buf_left_ch[count] =
+                    (float)(int32_t)((data0 << UINT32_C(8)) | (data1 << UINT32_C(24)));
+                buf_right_ch[count] =
+                    (float)(int32_t)((data1 & UINT32_C(0xFF00)) | (data2 << UINT32_C(16)));
                 u16_ep += UINT32_C(3);
                 count++;
             }
@@ -422,10 +424,11 @@ static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
             length = buffer_length_limiter(audio_state.freq, length);
             sample_num = length;
             while (sample_num--) {
-                data = (int32_t)((uint32_t)*i16_ep++ << UINT32_C(16));
-                buf_left_ch[count] = (float)data;
-                data = (int32_t)((uint32_t)*i16_ep++ << UINT32_C(16));
-                buf_right_ch[count] = (float)data;
+                uint32_t data0 = u16_ep[0];
+                uint32_t data1 = u16_ep[1];
+                buf_left_ch[count] = (float)(int32_t)(data0 << UINT32_C(16));
+                buf_right_ch[count] = (float)(int32_t)(data1 << UINT32_C(16));
+                u16_ep += UINT32_C(2);
                 count++;
             }
             break;
@@ -448,9 +451,10 @@ static void as_sync_packet(struct usb_endpoint *ep) {
     uint32_t feedback_fs = audio_state.freq + (uint32_t)adjust_value;
     uint32_t feedback = (feedback_fs << UINT32_C(14)) / UINT32_C(1000);
 
-    buffer->data[0] = (uint8_t)feedback;
-    buffer->data[1] = (uint8_t)(feedback >> UINT32_C(8));
-    buffer->data[2] = (uint8_t)(feedback >> UINT32_C(16));
+    volatile uint8_t *data = buffer->data;
+    data[0] = (uint8_t)feedback;
+    data[1] = (uint8_t)(feedback >> UINT32_C(8));
+    data[2] = (uint8_t)(feedback >> UINT32_C(16));
 
     usb_grow_transfer(ep->current_transfer, UINT32_C(1));
     usb_packet_done(ep);
@@ -469,7 +473,7 @@ static const struct usb_transfer_type as_sync_transfer_type = {
 static struct usb_transfer as_transfer;
 static struct usb_transfer as_sync_transfer;
 
-static bool do_get_current(struct usb_setup_packet *setup) {
+static bool do_get_current(const volatile struct usb_setup_packet *setup) {
     if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK) == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
         switch (setup->wValue >> UINT16_C(8)) {
             case FEATURE_MUTE_CONTROL: {
@@ -493,7 +497,7 @@ static bool do_get_current(struct usb_setup_packet *setup) {
     return false;
 }
 
-static bool do_get_minimum(struct usb_setup_packet *setup) {
+static bool do_get_minimum(const volatile struct usb_setup_packet *setup) {
     //    usb_debug("AUDIO_REQ_GET_MIN\n");
 
     if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK) == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
@@ -509,7 +513,7 @@ static bool do_get_minimum(struct usb_setup_packet *setup) {
     return false;
 }
 
-static bool do_get_maximum(struct usb_setup_packet *setup) {
+static bool do_get_maximum(const volatile struct usb_setup_packet *setup) {
     //    usb_debug("AUDIO_REQ_GET_MAX\n");
 
     if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK) == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
@@ -525,7 +529,7 @@ static bool do_get_maximum(struct usb_setup_packet *setup) {
     return false;
 }
 
-static bool do_get_resolution(struct usb_setup_packet *setup) {
+static bool do_get_resolution(const volatile struct usb_setup_packet *setup) {
     //    usb_debug("AUDIO_REQ_GET_RES\n");
 
     if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK) == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
@@ -558,12 +562,13 @@ static void audio_set_volume(int16_t volume) {
 static void audio_cmd_packet(struct usb_endpoint *ep) {
     assert(audio_control_cmd_t.cmd == AUDIO_REQ_SetCurrent);
     struct usb_buffer *buffer = usb_current_out_packet_buffer(ep);
+    const volatile uint8_t *data = buffer->data;
     audio_control_cmd_t.cmd = UINT8_C(0);
     if (buffer->data_len >= audio_control_cmd_t.len) {
         if (audio_control_cmd_t.type == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
             switch (audio_control_cmd_t.cs) {
                 case FEATURE_MUTE_CONTROL: {
-                    audio_state.mute = buffer->data[0];
+                    audio_state.mute = data[0];
                     if (audio_state.mute == true) {
                         volume_control(); // ミュート状態にするために音量制御関数を呼び出す
                     }
@@ -573,7 +578,7 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
                     if (buffer->data_len < UINT16_C(2)) {
                         break;
                     }
-                    uint32_t volume = buffer->data[0] | ((uint32_t)buffer->data[1] << UINT32_C(8));
+                    uint32_t volume = data[0] | ((uint32_t)data[1] << UINT32_C(8));
                     audio_set_volume((int16_t)volume);
                     break;
                 }
@@ -583,8 +588,8 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
         } else if (audio_control_cmd_t.type == USB_REQ_TYPE_RECIPIENT_ENDPOINT) {
             if (audio_control_cmd_t.cs == ENDPOINT_FREQ_CONTROL
                 && buffer->data_len >= UINT16_C(3)) {
-                uint32_t new_freq = buffer->data[0] | ((uint32_t)buffer->data[1] << UINT32_C(8))
-                                    | ((uint32_t)buffer->data[2] << UINT32_C(16));
+                uint32_t new_freq = data[0] | ((uint32_t)data[1] << UINT32_C(8))
+                                    | ((uint32_t)data[2] << UINT32_C(16));
                 // 0などの周波数を受け入れると、PIOの分周率の計算が未定義動作になる
                 if (is_supported_freq(new_freq) && audio_state.freq != new_freq) {
                     audio_state.freq = new_freq;
@@ -630,17 +635,18 @@ static bool as_set_alternate(__unused struct usb_interface *interface, uint alt)
     return alt < UINT32_C(4);
 }
 
-static bool do_set_current(struct usb_setup_packet *setup) {
+static bool do_set_current(const volatile struct usb_setup_packet *setup) {
 #if 0
 #ifndef NDEBUG
     usb_warn("AUDIO_REQ_SET_CUR\n");
 #endif
 #endif
 
-    if (setup->wLength && setup->wLength < UINT16_C(64)) {
+    uint16_t length = setup->wLength;
+    if (length > UINT16_C(0) && length < UINT16_C(64)) {
         audio_control_cmd_t.cmd = AUDIO_REQ_SetCurrent;
         audio_control_cmd_t.type = setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK;
-        audio_control_cmd_t.len = (uint8_t)setup->wLength;
+        audio_control_cmd_t.len = (uint8_t)length;
         audio_control_cmd_t.unit = (uint8_t)(setup->wIndex >> UINT16_C(8));
         audio_control_cmd_t.cs = (uint8_t)(setup->wValue >> UINT16_C(8));
         audio_control_cmd_t.cn = (uint8_t)setup->wValue;
@@ -650,9 +656,10 @@ static bool do_set_current(struct usb_setup_packet *setup) {
     return false;
 }
 
-static bool
-ac_setup_request_handler(__unused struct usb_interface *interface, struct usb_setup_packet *setup) {
-    setup = __builtin_assume_aligned(setup, UINT32_C(4));
+// UAC Requestの処理 setupもDPRAMにある
+static bool setup_request_handler(const struct usb_setup_packet *setup_packet) {
+    const volatile struct usb_setup_packet *setup =
+        __builtin_assume_aligned(setup_packet, UINT32_C(4));
     if (USB_REQ_TYPE_TYPE_CLASS == (setup->bmRequestType & USB_REQ_TYPE_TYPE_MASK)) {
         switch (setup->bRequest) {
             case AUDIO_REQ_SetCurrent:
@@ -678,30 +685,13 @@ ac_setup_request_handler(__unused struct usb_interface *interface, struct usb_se
 }
 
 static bool
+ac_setup_request_handler(__unused struct usb_interface *interface, struct usb_setup_packet *setup) {
+    return setup_request_handler(setup);
+}
+
+static bool
 as_setup_request_handler(__unused struct usb_endpoint *ep, struct usb_setup_packet *setup) {
-    setup = __builtin_assume_aligned(setup, UINT32_C(4));
-    if (USB_REQ_TYPE_TYPE_CLASS == (setup->bmRequestType & USB_REQ_TYPE_TYPE_MASK)) {
-        switch (setup->bRequest) {
-            case AUDIO_REQ_SetCurrent:
-                return do_set_current(setup);
-
-            case AUDIO_REQ_GetCurrent:
-                return do_get_current(setup);
-
-            case AUDIO_REQ_GetMinimum:
-                return do_get_minimum(setup);
-
-            case AUDIO_REQ_GetMaximum:
-                return do_get_maximum(setup);
-
-            case AUDIO_REQ_GetResolution:
-                return do_get_resolution(setup);
-
-            default:
-                break;
-        }
-    }
-    return false;
+    return setup_request_handler(setup);
 }
 
 void usb_sound_card_init(void) {
