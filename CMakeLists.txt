@@ -2,9 +2,6 @@
 
 cmake_minimum_required(VERSION 3.13)
 
-# Compiler Optimization
-add_compile_options(-Ofast -mcpu=cortex-m33 -mfpu=fpv5-sp-d16 -Wall -flto)
-
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -32,32 +29,112 @@ set(PICO_BOARD pico2 CACHE STRING "Board type")
 
 # Pull in Raspberry Pi Pico SDK (must be before project)
 include(pico_sdk_import.cmake)
-include(example_auto_set_url.cmake)
 
 project(Pico2UltraHiResUSBDDC C CXX ASM)
 
-# Use bundled pico‑extras from the repository
-add_subdirectory(pico-extras)
-set(PICO_EXTRAS_PATH ${CMAKE_CURRENT_SOURCE_DIR}/pico-extras)
-include(pico_extras_import.cmake)
+# 同梱のpico-extrasを使う (pico_sdk_init()より前に追加する必要がある)
+# pico-extras自身がビルドディレクトリのpico_extrasに出力するため、出力先を揃える
+add_subdirectory(pico-extras pico_extras)
 
 # Initialise the Raspberry Pi Pico SDK
 pico_sdk_init()
 
-# Add Source Directory
-add_subdirectory(src)
-
-# Compile Definitions
-target_compile_definitions(Pico2UltraHiResUSBDDC PRIVATE
-    AUDIO_FREQ_MAX=192000
-
-    # ours are zero based, so say so
-    PICO_USBDEV_USE_ZERO_BASED_INTERFACES=1
-
-    # need large descriptor
-    PICO_USBDEV_MAX_DESCRIPTOR_SIZE=256
-
-
-    PICO_USBDEV_ISOCHRONOUS_BUFFER_STRIDE_TYPE=3
-    PICO_USBDEV_ENABLE_DEBUG_TRACE
+# CMSIS-DSPは使う関数のソースだけをビルドする
+set(CMSIS_DSP_SOURCES
+        CMSIS/DSP/Source/BasicMathFunctions/arm_add_f32.c
+        CMSIS/DSP/Source/BasicMathFunctions/arm_scale_f32.c
+        CMSIS/DSP/Source/CommonTables/arm_common_tables.c
+        CMSIS/DSP/Source/CommonTables/arm_const_structs.c
+        CMSIS/DSP/Source/ComplexMathFunctions/arm_cmplx_mult_cmplx_f32.c
+        CMSIS/DSP/Source/FilteringFunctions/arm_biquad_cascade_df1_f32.c
+        CMSIS/DSP/Source/FilteringFunctions/arm_biquad_cascade_df1_init_f32.c
+        CMSIS/DSP/Source/TransformFunctions/arm_bitreversal2.c
+        CMSIS/DSP/Source/TransformFunctions/arm_cfft_f32.c
+        CMSIS/DSP/Source/TransformFunctions/arm_cfft_init_f32.c
+        CMSIS/DSP/Source/TransformFunctions/arm_cfft_radix8_f32.c
+        CMSIS/DSP/Source/TransformFunctions/arm_rfft_fast_f32.c
+        CMSIS/DSP/Source/TransformFunctions/arm_rfft_fast_init_f32.c
 )
+
+# Add executable. Default name is the project name, version 0.1
+add_executable(Pico2UltraHiResUSBDDC
+        src/main.c
+        src/general_func.c
+        src/usb_device_control.c
+        src/core1.c
+        src/i2s_pio_interface.c
+        src/transmit_to_dac.c
+        src/upsampling_coef.c
+        src/fft_fir_coef.c
+        src/upsampling.c
+        src/fft_fir_core0.c
+        src/fft_fir_core1.c
+        src/ringbuffer.c
+        src/debug_with_gpio.c
+        src/ess_specific.c
+        src/nonblocking_i2c.c
+        ${CMSIS_DSP_SOURCES}
+)
+
+pico_set_program_name(Pico2UltraHiResUSBDDC "Pico2UltraHiResUSBDDC")
+pico_set_program_version(Pico2UltraHiResUSBDDC "0.1")
+
+# Generate PIO header
+pico_generate_pio_header(Pico2UltraHiResUSBDDC ${CMAKE_CURRENT_LIST_DIR}/src/i2s.pio)
+
+# Modify the below lines to enable/disable output over UART/USB
+#pico_enable_stdio_uart(Pico2UltraHiResUSBDDC 0)
+#pico_enable_stdio_usb(Pico2UltraHiResUSBDDC 0)
+
+target_include_directories(Pico2UltraHiResUSBDDC PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR} # lufa/AudioClassCommon.h
+        ${CMAKE_CURRENT_LIST_DIR}/src
+        ${CMAKE_CURRENT_LIST_DIR}/CMSIS/Core/Include
+        ${CMAKE_CURRENT_LIST_DIR}/CMSIS/DSP/Include
+)
+
+target_compile_definitions(Pico2UltraHiResUSBDDC PRIVATE
+        # ours are zero based, so say so
+        PICO_USBDEV_USE_ZERO_BASED_INTERFACES=1
+
+        # need large descriptor
+        PICO_USBDEV_MAX_DESCRIPTOR_SIZE=256
+
+        PICO_USBDEV_ISOCHRONOUS_BUFFER_STRIDE_TYPE=3
+        PICO_USBDEV_ENABLE_DEBUG_TRACE
+)
+
+target_compile_options(Pico2UltraHiResUSBDDC PRIVATE -Wall)
+
+target_link_libraries(Pico2UltraHiResUSBDDC PRIVATE
+        pico_stdlib
+        pico_multicore
+        usb_device
+        hardware_clocks
+        hardware_dma
+        hardware_i2c
+        hardware_irq
+        hardware_pio
+        hardware_pwm
+        hardware_sync
+        hardware_timer
+        hardware_vreg
+        hardware_watchdog
+)
+
+# LTO
+set_target_properties(Pico2UltraHiResUSBDDC PROPERTIES INTERPROCEDURAL_OPTIMIZATION ON)
+
+# SDKは--wrapで標準関数を__wrap_*に差し替えるが、LTOではこの参照が認識されず
+# __wrap_*が削除されてリンクに失敗するため、残すシンボルを明示する
+target_link_options(Pico2UltraHiResUSBDDC PRIVATE
+        "LINKER:-u,__wrap_printf"
+        "LINKER:-u,__wrap_puts"
+        "LINKER:-u,__wrap_putchar"
+        "LINKER:-u,__wrap_getchar"
+        "LINKER:-u,__wrap_vprintf"
+        "LINKER:-u,__wrap_powf"
+        "LINKER:-u,__wrap_log10f"
+)
+
+pico_add_extra_outputs(Pico2UltraHiResUSBDDC)

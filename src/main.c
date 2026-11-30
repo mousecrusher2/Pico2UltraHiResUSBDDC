@@ -9,7 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "pico/stdlib.h"
-#include "hardware/uart.h"
 #include "pico/multicore.h"
 #include "hardware/clocks.h"
 #include "hardware/dma.h"

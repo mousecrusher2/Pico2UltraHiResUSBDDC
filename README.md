@@ -77,7 +77,7 @@ USB経由で入力された2ch PCMオーディオ信号に対し、高品質な�
 
 1. VisualStudioCode上でRaspbarryPiPico拡張機能をインストール・有効化してください
 2. 本リポジトリをクローンしてください
-3. VisualStudioCodeにてCompileを行ってください (コンパイルしたファイルはbuild/srcディレクトリに生成されます)
+3. VisualStudioCodeにてCompileを行ってください (コンパイルしたファイルはbuildディレクトリに生成されます)
 4. RaspberryPiPico2のBOOTSELボタンを押しながらRaspberryPiPico2をPCに接続してください
 5. 書き込みが完了すると自動的にOS標準のUSBオーディオデバイスとして認識されます
 
