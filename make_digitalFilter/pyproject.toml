@@ -9,3 +9,8 @@ dependencies = [
     "numpy>=2.5.5",
     "scipy>=1.18.1",
 ]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+]
