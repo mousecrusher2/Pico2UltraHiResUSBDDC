@@ -111,10 +111,10 @@ static void __not_in_flash_func(fft_fir_process_channel)(
     const float *h_head = profile->h_head_fft;
     const float *h_tail = profile->h_tail_fft;
 
-    arm_rfft_fast_instance_f32 *head_rfft = fft_fir_get_rfft(head_fft_len);
+    arm_rfft_fast_instance_f32 *head_rfft = fft_fir_get_rfft(profile->head_fft_len);
     arm_rfft_fast_instance_f32 *tail_rfft = NULL;
     if (tail_parts > 0) {
-        tail_rfft = fft_fir_get_rfft(tail_fft_len);
+        tail_rfft = fft_fir_get_rfft(profile->tail_fft_len);
     }
     if (head_rfft == NULL || (tail_parts > 0 && tail_rfft == NULL)) {
         return;

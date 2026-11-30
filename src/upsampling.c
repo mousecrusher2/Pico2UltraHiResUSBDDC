@@ -206,7 +206,7 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
     }
 
     if (ratio <= 1) {
-        uint32_t length = saturation_i32(size_buf, FFT_FIR_MAX_INPUT, 0);
+        uint32_t length = (uint32_t)saturation_i32(size_buf, FFT_FIR_MAX_INPUT, 0);
         if (get_size_remain(&buffer_upsr_data_Lch_0) < (int32_t)length) {
             return;
         }

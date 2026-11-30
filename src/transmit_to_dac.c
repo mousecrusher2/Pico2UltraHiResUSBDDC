@@ -284,7 +284,7 @@ void __not_in_flash_func(dma_tx_start)(void) {
 
                 if (ringbuf_read_array_spinlock(
                         (int32_t *)from_core0_Lch,
-                        chunk_len,
+                        (uint32_t)chunk_len,
                         &buffer_upsr_data_Lch_0
                     )
                     < 0) {
@@ -292,7 +292,7 @@ void __not_in_flash_func(dma_tx_start)(void) {
                 }
                 if (ringbuf_read_array_spinlock(
                         (int32_t *)from_core0_Rch,
-                        chunk_len,
+                        (uint32_t)chunk_len,
                         &buffer_upsr_data_Rch_0
                     )
                     < 0) {
@@ -313,7 +313,7 @@ void __not_in_flash_func(dma_tx_start)(void) {
 
                 uint32_t wp = dma_tx.wp;
                 int32_t *tx_buf = (int32_t *)dma_tx.data[wp].tx_buf;
-                int count = 0;
+                uint32_t count = 0;
                 for (int32_t i = 0; i < out_len; i++) {
                     tx_buf[count++] = (int32_t)upsr_core1_Lch[i];
                     tx_buf[count++] = (int32_t)upsr_core1_Rch[i];

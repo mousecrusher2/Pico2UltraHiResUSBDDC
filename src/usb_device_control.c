@@ -336,22 +336,22 @@ static const char *get_descriptor_string(uint index) {
 }
 
 // バッファ長制限 バッファオーバーラン防止処理
-static uint16_t buffer_length_limiter(uint32_t freq, uint16_t length) {
+static uint buffer_length_limiter(uint32_t freq, uint length) {
     int32_t limit_length =
         get_size_remain(&buffer_upsr_data_Lch_0) / get_ratio_upsampling_core0(freq);
 
     limit_length = saturation_i32(limit_length, SIZE_EP_BUFFER, 0);
 
-    uint16_t output = length;
-    if (length > limit_length) {
-        output = limit_length;
+    uint output = length;
+    if (length > (uint)limit_length) {
+        output = (uint)limit_length;
     }
 
     return output;
 }
 
 // USB EPバッファ取得処理
-static uint16_t __not_in_flash_func(usb_ep_data_acquire)(
+static uint __not_in_flash_func(usb_ep_data_acquire)(
     uint bit_depth,
     const void *ep,
     uint in_length,
@@ -424,12 +424,12 @@ static void as_sync_packet(struct usb_endpoint *ep) {
     float deviation = (float)level_diff / ratio;
     int32_t adjust_value = saturation_i32((int32_t)deviation, FB_ADJ_LIMIT, -FB_ADJ_LIMIT);
 
-    uint32_t feedback_fs = audio_state.freq + adjust_value;
+    uint32_t feedback_fs = audio_state.freq + (uint32_t)adjust_value;
     uint32_t feedback = (feedback_fs << 14) / 1000;
 
-    buffer->data[0] = feedback;
-    buffer->data[1] = feedback >> 8U;
-    buffer->data[2] = feedback >> 16U;
+    buffer->data[0] = (uint8_t)feedback;
+    buffer->data[1] = (uint8_t)(feedback >> 8U);
+    buffer->data[2] = (uint8_t)(feedback >> 16U);
 
     usb_grow_transfer(ep->current_transfer, 1);
     usb_packet_done(ep);
@@ -456,7 +456,7 @@ static bool do_get_current(struct usb_setup_packet *setup) {
                 return true;
             }
             case FEATURE_VOLUME_CONTROL: {
-                usb_start_tiny_control_in_transfer(audio_state.acq_volume, 2);
+                usb_start_tiny_control_in_transfer((uint32_t)audio_state.acq_volume, 2);
                 return true;
             }
             default:
@@ -478,7 +478,7 @@ static bool do_get_minimum(struct usb_setup_packet *setup) {
     if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK) == USB_REQ_TYPE_RECIPIENT_INTERFACE) {
         switch (setup->wValue >> 8U) {
             case FEATURE_VOLUME_CONTROL: {
-                usb_start_tiny_control_in_transfer(MIN_VOLUME, 2);
+                usb_start_tiny_control_in_transfer((uint32_t)MIN_VOLUME, 2);
                 return true;
             }
             default:
@@ -615,8 +615,8 @@ static bool do_set_current(struct usb_setup_packet *setup) {
         audio_control_cmd_t.cmd = AUDIO_REQ_SetCurrent;
         audio_control_cmd_t.type = setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK;
         audio_control_cmd_t.len = (uint8_t)setup->wLength;
-        audio_control_cmd_t.unit = setup->wIndex >> 8U;
-        audio_control_cmd_t.cs = setup->wValue >> 8U;
+        audio_control_cmd_t.unit = (uint8_t)(setup->wIndex >> 8U);
+        audio_control_cmd_t.cs = (uint8_t)(setup->wValue >> 8U);
         audio_control_cmd_t.cn = (uint8_t)setup->wValue;
         usb_start_control_out_transfer(&audio_cmd_transfer_type);
         return true;

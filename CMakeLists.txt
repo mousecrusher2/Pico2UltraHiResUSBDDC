@@ -121,6 +121,7 @@ set_property(SOURCE ${OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
         -Walloca
         -Wcast-align=strict
         -Wcast-qual
+        -Wconversion
         -Wdate-time
         -Wdouble-promotion
         -Wduplicated-cond
@@ -135,6 +136,7 @@ set_property(SOURCE ${OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
         -Wpointer-arith
         -Wredundant-decls
         -Wshadow
+        -Wsign-conversion
         -Wstrict-prototypes
         -Wsuggest-attribute=noreturn
         -Wswitch-default

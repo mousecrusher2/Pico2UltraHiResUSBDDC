@@ -18,7 +18,7 @@
 int16_t initialize_ringbuffer(uint32_t size, bool no_spinlock, RINGBUFFER *ringbuffer) {
     ringbuffer->no_spinlock = no_spinlock;
     if (!no_spinlock) {
-        ringbuffer->spinlock_num = spin_lock_claim_unused(true);
+        ringbuffer->spinlock_num = (uint32_t)spin_lock_claim_unused(true);
         spin_lock_init(ringbuffer->spinlock_num);
     }
 
@@ -195,7 +195,7 @@ int64_t __not_in_flash_func(ringbuf_write_array_spinlock)(
     RINGBUFFER *ringbuffer
 ) {
     volatile uint32_t owner; // for spinlock
-    volatile int64_t remain_size = ringbuffer->size_buffer - ringbuffer->size_using;
+    volatile int64_t remain_size = (int32_t)ringbuffer->size_buffer - ringbuffer->size_using;
 
     if (ringbuffer->size_using == (int32_t)ringbuffer->size_buffer || remain_size < size) {
         return -1; // buffer is full
@@ -235,7 +235,7 @@ int64_t __not_in_flash_func(ringbuf_write_array_no_spinlock)(
     uint32_t size,
     RINGBUFFER *ringbuffer
 ) {
-    volatile int64_t remain_size = ringbuffer->size_buffer - ringbuffer->size_using;
+    volatile int64_t remain_size = (int32_t)ringbuffer->size_buffer - ringbuffer->size_using;
 
     if (ringbuffer->size_using == (int32_t)ringbuffer->size_buffer || remain_size < size) {
         return -1; // buffer is full

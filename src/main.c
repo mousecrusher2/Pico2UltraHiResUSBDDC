@@ -292,7 +292,7 @@ int main(void) {
             if ((!i2c_dma_is_busy())
                 && (elapsed_us
                     >= (int64_t)I2C_ESS_DAC_TRANSFER_INTERVAL_USEC * (size_transfer + 1))) {
-                uint16_t size_using = i2c_ringbuf_get_size_using(&i2c_ringbuffer0);
+                int64_t size_using = i2c_ringbuf_get_size_using(&i2c_ringbuffer0);
                 if (size_using > 0) {
                     I2C_RB_DATA buffer;
                     i2c_ringbuf_read(&buffer, &i2c_ringbuffer0);

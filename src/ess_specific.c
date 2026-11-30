@@ -95,7 +95,7 @@ void ess_dac_i2c_setup(void) {
         // DPLLバンド幅設定
         uint8_t bandwidth = ((uint8_t)ESS_DPLL_BANDWIDTH) >> 4;
         i2cbuf[0] = 0x0C; // Resister 12
-        i2cbuf[1] = ((bandwidth & 0xFU) << 4) | 0x0AU;
+        i2cbuf[1] = (uint8_t)(((bandwidth & 0xFU) << 4) | 0x0AU);
         i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
         sleep_ms(1);
 
