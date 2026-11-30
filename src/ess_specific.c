@@ -19,6 +19,14 @@
 
 static bool is_ess_dac_mute = false;
 
+static inline uint8_t low_byte(int16_t value) {
+    return (uint8_t)value;
+}
+
+static inline uint8_t high_byte(int16_t value) {
+    return (uint8_t)((uint16_t)value >> 8);
+}
+
 void ess_dac_i2c_setup(void) {
     uint8_t i2cbuf[2] = {0, 0};
     uint16_t ratio_core0 = get_ratio_upsampling_core0(audio_state.freq);
@@ -64,18 +72,18 @@ void ess_dac_i2c_setup(void) {
             sleep_ms(1);
 
             i2cbuf[0] = 0x16; // Resister #22 THD Compensation C2
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C2 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x17; // Resister #23 THD Compensation C2
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C2 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             sleep_ms(1);
 
             i2cbuf[0] = 0x18; // Resister #24 THD Compensation C3
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C3 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x19; // Resister #25 THD Compensation C3
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C3 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             sleep_ms(1);
         } else {
@@ -87,13 +95,13 @@ void ess_dac_i2c_setup(void) {
         // DPLLバンド幅設定
         uint8_t bandwidth = ((uint8_t)ESS_DPLL_BANDWIDTH) >> 4;
         i2cbuf[0] = 0x0C; // Resister 12
-        i2cbuf[1] = ((bandwidth & 0xF) << 4) | 0x0A;
+        i2cbuf[1] = ((bandwidth & 0xFU) << 4) | 0x0AU;
         i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
         sleep_ms(1);
 
         // PLL LOCK SPEED
         i2cbuf[0] = 0x0A; // Resister 10
-        i2cbuf[1] = 0x00 | ((uint8_t)ESS_DPLL_LOCKSPEED & 0xF);
+        i2cbuf[1] = 0x00U | ((uint8_t)ESS_DPLL_LOCKSPEED & 0xFU);
         i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
         sleep_ms(1);
 
@@ -163,32 +171,32 @@ void ess_dac_i2c_setup(void) {
         // THD compensation
         if (ENABLE_ESS_DAC_THD_COMPEN) {
             i2cbuf[0] = 0x5B; // Resister #91 THD Compensation C2 CH1
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C2 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x5C; // Resister #92 THD Compensation C2 CH1
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C2 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
 
             i2cbuf[0] = 0x5D; // Resister #93 THD Compensation C2 CH2
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C2 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x5E; // Resister #94 THD Compensation C2 CH2
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C2 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             sleep_ms(1);
 
             i2cbuf[0] = 0x6B; // Resister #107 THD Compensation C3 CH1
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C3 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x6C; // Resister #108 THD Compensation C3 CH1
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C3 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
 
             i2cbuf[0] = 0x6D; // Resister #109 THD Compensation C3 CH2
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C3 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x6E; // Resister #110 THD Compensation C3 CH2
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C3 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             sleep_ms(1);
         } else {
@@ -304,102 +312,102 @@ void ess_dac_i2c_setup(void) {
         // THD compensation
         if (ENABLE_ESS_DAC_THD_COMPEN) {
             i2cbuf[0] = 0x5B; // Resister #91 THD Compensation C2 CH1
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C2 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x5C; // Resister #92 THD Compensation C2 CH1
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C2 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x5D; // Resister #93 THD Compensation C2 CH2
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C2 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x5E; // Resister #94 THD Compensation C2 CH2
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C2 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x5F; // Resister #95 THD Compensation C2 CH3
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C2 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x60; // Resister #96 THD Compensation C2 CH3
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C2 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x61; // Resister #97 THD Compensation C2 CH4
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C2 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x62; // Resister #98 THD Compensation C2 CH4
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C2 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x63; // Resister #99 THD Compensation C2 CH5
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C2 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x64; // Resister #100 THD Compensation C2 CH5
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C2 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x65; // Resister #101 THD Compensation C2 CH6
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C2 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x66; // Resister #102 THD Compensation C2 CH6
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C2 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x67; // Resister #103 THD Compensation C2 CH7
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C2 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x68; // Resister #104 THD Compensation C2 CH7
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C2 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x69; // Resister #105 THD Compensation C2 CH8
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C2 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x6A; // Resister #106 THD Compensation C2 CH8
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C2 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C2);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             sleep_ms(1);
 
             i2cbuf[0] = 0x6B; // Resister #107 THD Compensation C3 CH1
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C3 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x6C; // Resister #108 THD Compensation C3 CH1
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C3 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x6D; // Resister #109 THD Compensation C3 CH2
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C3 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x6E; // Resister #110 THD Compensation C3 CH2
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C3 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x6F; // Resister #111 THD Compensation C3 CH3
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C3 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x70; // Resister #112 THD Compensation C3 CH3
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C3 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x71; // Resister #113 THD Compensation C3 CH4
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C3 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x72; // Resister #114 THD Compensation C3 CH4
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C3 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x73; // Resister #115 THD Compensation C3 CH5
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C3 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x74; // Resister #116 THD Compensation C3 CH5
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C3 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x75; // Resister #117 THD Compensation C3 CH6
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C3 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x76; // Resister #118 THD Compensation C3 CH6
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C3 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x77; // Resister #119 THD Compensation C3 CH7
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C3 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x78; // Resister #120 THD Compensation C3 CH7
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C3 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x79; // Resister #121 THD Compensation C3 CH8
-            i2cbuf[1] = (uint8_t)(ESS_THD_COMPEN_C3 & 0xFF);
+            i2cbuf[1] = low_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             i2cbuf[0] = 0x7A; // Resister #122 THD Compensation C3 CH8
-            i2cbuf[1] = (uint8_t)((ESS_THD_COMPEN_C3 & 0xFF00) >> 8);
+            i2cbuf[1] = high_byte(ESS_THD_COMPEN_C3);
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> 1, i2cbuf, 2, true);
             sleep_ms(1);
         }
@@ -556,10 +564,10 @@ void ess_dac_volume(void) {
                 float compen_c2 = ((float)ESS_THD_COMPEN_C2) * log10_vol;
                 float compen_c3 = ((float)ESS_THD_COMPEN_C3) * log10_vol;
                 i2cbuf[0] = 0x16; // THD Compensation start address
-                i2cbuf[1] = (uint8_t)(((int16_t)compen_c2) & 0xFF);
-                i2cbuf[2] = (uint8_t)((((int16_t)compen_c2) & 0xFF00) >> 8);
-                i2cbuf[3] = (uint8_t)(((int16_t)compen_c3) & 0xFF);
-                i2cbuf[4] = (uint8_t)((((int16_t)compen_c3) & 0xFF00) >> 8);
+                i2cbuf[1] = low_byte((int16_t)compen_c2);
+                i2cbuf[2] = high_byte((int16_t)compen_c2);
+                i2cbuf[3] = low_byte((int16_t)compen_c3);
+                i2cbuf[4] = high_byte((int16_t)compen_c3);
 
                 i2c_ringbuf_set_data(
                     I2C_PORT,
@@ -590,10 +598,10 @@ void ess_dac_volume(void) {
                 float log10_vol = log10f(vol * 10.0F);
                 float compen_c2 = ((float)ESS_THD_COMPEN_C2) * log10_vol;
                 float compen_c3 = ((float)ESS_THD_COMPEN_C3) * log10_vol;
-                uint8_t c2_l = (uint8_t)(((int16_t)compen_c2) & 0xFF);
-                uint8_t c2_h = (uint8_t)((((int16_t)compen_c2) & 0xFF00) >> 8);
-                uint8_t c3_l = (uint8_t)(((int16_t)compen_c3) & 0xFF);
-                uint8_t c3_h = (uint8_t)((((int16_t)compen_c3) & 0xFF00) >> 8);
+                uint8_t c2_l = low_byte((int16_t)compen_c2);
+                uint8_t c2_h = high_byte((int16_t)compen_c2);
+                uint8_t c3_l = low_byte((int16_t)compen_c3);
+                uint8_t c3_h = high_byte((int16_t)compen_c3);
                 i2cbuf[0] = 0x5B; // THD Compensation C2 start address
                 i2cbuf[1] = c2_l;
                 i2cbuf[2] = c2_h;
@@ -651,10 +659,10 @@ void ess_dac_volume(void) {
                 float log10_vol = log10f(vol * 10.0F);
                 float compen_c2 = ((float)ESS_THD_COMPEN_C2) * log10_vol;
                 float compen_c3 = ((float)ESS_THD_COMPEN_C3) * log10_vol;
-                uint8_t c2_l = (uint8_t)(((int16_t)compen_c2) & 0xFF);
-                uint8_t c2_h = (uint8_t)((((int16_t)compen_c2) & 0xFF00) >> 8);
-                uint8_t c3_l = (uint8_t)(((int16_t)compen_c3) & 0xFF);
-                uint8_t c3_h = (uint8_t)((((int16_t)compen_c3) & 0xFF00) >> 8);
+                uint8_t c2_l = low_byte((int16_t)compen_c2);
+                uint8_t c2_h = high_byte((int16_t)compen_c2);
+                uint8_t c3_l = low_byte((int16_t)compen_c3);
+                uint8_t c3_h = high_byte((int16_t)compen_c3);
 
                 i2cbuf[0] = 0x5B; // THD Compensation C2 start address
                 i2cbuf[1] = c2_l;

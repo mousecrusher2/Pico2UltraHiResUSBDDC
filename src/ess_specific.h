@@ -19,12 +19,12 @@
 #define ES9039PRO 5
 
 // ESS DAC Default ADDR
-#define ADDR0_NONE 0x00
-#define ADDR0_ES9010K2M 0x90
-#define ADDR0_ES9038Q2M 0x90
-#define ADDR0_ES9039Q2M 0x90
-#define ADDR0_ES9039PRO 0x90
-#define ADDR1_ES9039PRO 0x92
+#define ADDR0_NONE 0x00U
+#define ADDR0_ES9010K2M 0x90U
+#define ADDR0_ES9038Q2M 0x90U
+#define ADDR0_ES9039Q2M 0x90U
+#define ADDR0_ES9039PRO 0x90U
+#define ADDR1_ES9039PRO 0x92U
 
 void ess_dac_i2c_setup(void);
 void ess_dac_initialize(void);

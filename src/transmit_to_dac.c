@@ -53,7 +53,7 @@ typedef enum {
     DMA_CH_STATE_RUNNING,
 } dma_ch_state_t;
 
-static volatile int dma_ch[DMA_TX_CHAIN_CHANNELS];
+static volatile uint dma_ch[DMA_TX_CHAIN_CHANNELS];
 static dma_channel_config c_dma[DMA_TX_CHAIN_CHANNELS];
 static volatile uint8_t dma_ch_state[DMA_TX_CHAIN_CHANNELS];
 static DMA_TX_STRUCTURE dma_tx;
@@ -186,8 +186,8 @@ void init_i2s_interface(void) {
     reset_i2s_freq();
 
     // DMA setup (chained, no IRQ)
-    dma_ch[0] = dma_claim_unused_channel(true);
-    dma_ch[1] = dma_claim_unused_channel(true);
+    dma_ch[0] = (uint)dma_claim_unused_channel(true);
+    dma_ch[1] = (uint)dma_claim_unused_channel(true);
 
     c_dma[0] = dma_channel_get_default_config(dma_ch[0]);
     channel_config_set_transfer_data_size(&c_dma[0], DMA_SIZE_32);

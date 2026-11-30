@@ -20,9 +20,10 @@ Checks:
   # memcpyなどの代わりに、newlibにないmemcpy_sなどを求める
   - -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
   - -bugprone-easily-swappable-parameters
-  - -bugprone-signed-bitwise
   # SDKのまとめヘッダ(pico/stdlib.hなど)と合わない
   - -misc-include-cleaner
 WarningsAsErrors: '*'
 HeaderFilterRegex: '[\/]src[\/][^\/]*$'
 ExcludeHeaderFilterRegex: '[\/](external|build|\.pico-sdk)[\/]'
+CheckOptions:
+  bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true

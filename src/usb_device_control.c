@@ -116,6 +116,8 @@ static const struct audio_device_config audio_device_config =
                 .bLength = sizeof(audio_device_config.ac_audio.core),
                 .bDescriptorType = AUDIO_DTYPE_CSInterface,
                 .bDescriptorSubtype = AUDIO_DSUBTYPE_CSInterface_Header,
+                // lufaのマクロがintのため
+                // NOLINTNEXTLINE(bugprone-signed-bitwise)
                 .bcdADC = VERSION_BCD(1, 0, 0),
                 .wTotalLength = sizeof(audio_device_config.ac_audio),
                 .bInCollection = 1,
@@ -129,6 +131,8 @@ static const struct audio_device_config audio_device_config =
                 .wTerminalType = AUDIO_TERMINAL_STREAMING,
                 .bAssocTerminal = 0,
                 .bNrChannels = 2,
+                // lufaのマクロがintのため
+                // NOLINTNEXTLINE(bugprone-signed-bitwise)
                 .wChannelConfig = AUDIO_CHANNEL_LEFT_FRONT | AUDIO_CHANNEL_RIGHT_FRONT,
                 .iChannelNames = 0,
                 .iTerminal = 0,
@@ -140,6 +144,8 @@ static const struct audio_device_config audio_device_config =
                 .bUnitID = 2,
                 .bSourceID = 1,
                 .bControlSize = 1,
+                // lufaのマクロがintのため
+                // NOLINTNEXTLINE(bugprone-signed-bitwise)
                 .bmaControls = {AUDIO_FEATURE_MUTE | AUDIO_FEATURE_VOLUME, 0, 0},
                 .iFeature = 0,
             },
@@ -393,9 +399,9 @@ static uint16_t __not_in_flash_func(usb_ep_data_acquire)(
             length = buffer_length_limiter(audio_state.freq, length);
             sample_num = length;
             while (sample_num--) {
-                data = ((int32_t)*ep++) << 16;
+                data = (int32_t)((uint32_t)*ep++ << 16);
                 buf_left_ch[count] = (float)data;
-                data = ((int32_t)*ep++) << 16;
+                data = (int32_t)((uint32_t)*ep++ << 16);
                 buf_right_ch[count] = (float)data;
                 count++;
             }
