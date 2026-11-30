@@ -25,8 +25,14 @@ Checks:
 WarningsAsErrors: '*'
 HeaderFilterRegex: '[\/]src[\/][^\/]*$'
 ExcludeHeaderFilterRegex: '[\/](external|build|\.pico-sdk)[\/]'
-# GCCにしかない警告のオプションを無視する
 ExtraArgs:
+  # GCCにしかない警告のオプションを無視する
   - -Wno-unknown-warning-option
+  # compile_commands.jsonのオプションでは有効にならない、clangの警告
+  - -Wassign-enum
+  - -Wcomma
+  - -Wconditional-uninitialized
+  - -Wimplicit-fallthrough
+  - -Wimplicit-int-enum-cast
 CheckOptions:
   bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true
