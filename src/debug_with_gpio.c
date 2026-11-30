@@ -7,16 +7,17 @@
 
 #include "debug_with_gpio.h"
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 
 #include <pico/stdlib.h>
 
 static uint8_t gpio_assignment[4] = {UINT8_C(0)};
-static volatile uint32_t offtime = UINT32_C(10);
+static _Atomic uint32_t offtime = UINT32_C(10);
 
 void gpio_out_set_offtime(uint32_t offtime_) {
-    offtime = offtime_;
+    atomic_store_explicit(&offtime, offtime_, memory_order_relaxed);
 }
 
 void initialize_gpio_debugging(uint8_t gpio0, uint8_t gpio1, uint8_t gpio2, uint8_t gpio3) {
@@ -40,7 +41,8 @@ void gpio_toggle(uint8_t gpio) {
 }
 
 static void gpio_offtime(void) {
-    volatile uint32_t offtime_buffer = offtime;
+    // 空のループが最適化で消えないように、volatileにする(ほかの処理とは共有しない)
+    volatile uint32_t offtime_buffer = atomic_load_explicit(&offtime, memory_order_relaxed);
     while (offtime_buffer--) {
         tight_loop_contents();
     }
