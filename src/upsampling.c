@@ -112,6 +112,7 @@ void clear_bq_filter_delay(void) {
     fft_fir_core1_reset();
 }
 
+#if CORE1_FIR_MODE == CORE1_FIR_MODE_POLYPHASE
 static void __not_in_flash_func(polyphase_interp2)(
     const CORE1_POLY_PROFILE *profile,
     const float *input,
@@ -150,6 +151,7 @@ static void __not_in_flash_func(polyphase_interp2)(
     }
     state->index = idx;
 }
+#endif
 
 uint32_t upsampling_core1_get_block_len(void) {
     uint16_t ratio = get_ratio_upsampling_core1();
