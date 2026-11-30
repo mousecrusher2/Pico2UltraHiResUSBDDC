@@ -49,7 +49,7 @@ static alarm_pool_t *core1_wake_pool = NULL;
 
 // One-shot wake callback: does nothing but generate the Core1 TIMER_IRQ_2
 // event that releases __wfi(). Returning 0 => alarm does not repeat.
-static int core1_wake_callback(__unused alarm_id_t id, __unused void *user_data)
+static int64_t core1_wake_callback(__unused alarm_id_t id, __unused void *user_data)
 {
 	return 0;
 }

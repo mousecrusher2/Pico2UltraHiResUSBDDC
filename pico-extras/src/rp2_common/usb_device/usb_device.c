@@ -703,7 +703,7 @@ static void _usb_default_handle_device_setup_request(struct usb_setup_packet *se
         if (setup->bmRequestType & USB_DIR_IN) {
             struct usb_buffer *in_packet = usb_current_in_packet_buffer(&usb_control_in);
             uint8_t *buf = in_packet->data;
-            uint buf_len = in_packet->data_max;
+            __unused uint buf_len = in_packet->data_max;
             int len = -1;
 
             switch (setup->bRequest) {
@@ -1050,8 +1050,8 @@ void usb_dump_trace(void)
     usb_debug("\n");
     for (int i = 0; i < trace_i; i++) {
         uint16_t ctrl = (uint16_t)debug_trace[i][1];
-        uint8_t pid = (ctrl & USB_BUF_CTRL_DATA1_PID) ? 1 : 0;
-        int ep = -1, b = -1, d = -1;
+        __unused uint8_t pid = (ctrl & USB_BUF_CTRL_DATA1_PID) ? 1 : 0;
+        __unused int ep = -1, b = -1, d = -1;
         for(int e=0;e<USB_NUM_ENDPOINTS;e++) {
             if (debug_trace[i][0] == (uintptr_t)&usb_dpram->ep_buf_ctrl[e].in)
             {

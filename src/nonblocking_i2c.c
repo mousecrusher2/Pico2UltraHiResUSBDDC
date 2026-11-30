@@ -10,8 +10,6 @@
 #include "hardware/dma.h"
 #include "hardware/i2c.h"
 
-#define bool_to_bit(x) ((uint) !!(x))
-
 static bool is_transferring_data;
 static i2c_hw_t *i2c_hw;
 static int dma_ch;
