@@ -1,4 +1,4 @@
-/* ----------------------------------------------------------------------
+﻿/* ----------------------------------------------------------------------
  * Project:      CMSIS DSP Library
  * Title:        arm_rfft_q31.c
  * Description:  FFT & RIFFT Q31 process function
@@ -8,6 +8,7 @@
  *
  * Target Processor: Cortex-M and Cortex-A cores
  * -------------------------------------------------------------------- */
+
 /*
  * Copyright (C) 2010-2021 ARM Limited or its affiliates. All rights reserved.
  *
@@ -25,6 +26,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "arm_compiler_specific.h"
+
 
 #include "dsp/transform_functions.h"
 
@@ -32,7 +35,7 @@
  * Internal functions prototypes
  * -------------------------------------------------------------------- */
 
-#if !defined(ARM_MATH_NEON) || defined(ARM_MATH_AUTOVECTORIZE)
+#if !defined(ARM_MATH_NEON)
 ARM_DSP_ATTRIBUTE void arm_split_rfft_q31(
         q31_t * pSrc,
         uint32_t fftLen,
@@ -92,19 +95,9 @@ ARM_DSP_ATTRIBUTE void arm_split_rifft_q31(
 | 4096        | 1.31          | 13.19          | 0                         |
 | 8192        | 1.31          | 14.18          | 0                         |
 
-  @par
-                   If the input buffer is of length N (fftLenReal), the output buffer must have length 2N
-                   since it is containing the conjugate part (except for MVE version where N+2 is enough).
-                   The input buffer is modified by this function.
-  @par
-                   For the RIFFT, the source buffer must have length N+2 since the Nyquist frequency value
-                   is needed but conjugate part is ignored. 
-                   It is not using the packing trick of the float version.
                    
   @par Neon implementation
-       The temporary buffer has size fftLength * 2
-       The RFFT output buffer has size fftLen + 2
-       The RIFFT output buffer has size fftLen
+       A temporary buffer is needed
 
   @code 
        void arm_rfft_q31(
@@ -116,16 +109,12 @@ ARM_DSP_ATTRIBUTE void arm_split_rifft_q31(
         )
   @endcode
 
-  @par RFFT Output buffer sizes
-       They are also the input sizes for the RIFFT
-
-| Scalar     | Helium        | Neon           |
-| ---------: | ------------: | -------------: | 
-| 2*fftSize  | fftSize + 2   | fftSize + 2    |  
+  @par Size of buffers according to the target architecture and datatype:
+       They are described on the page \ref transformbuffers "transform buffers".
 
  */
 
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
 #include "CMSIS_NE10_types.h"
 #include "CMSIS_NE10_fft.h"
 
@@ -267,7 +256,7 @@ ARM_DSP_ATTRIBUTE void arm_split_rfft_q31(
     pDst[0] = (pSrc[0] + pSrc[1]) >> 1U;
     pDst[1] = 0;
 }
-#elif !defined(ARM_MATH_NEON) || defined(ARM_MATH_AUTOVECTORIZE)
+#elif !defined(ARM_MATH_NEON)
 ARM_DSP_ATTRIBUTE void arm_split_rfft_q31(
         q31_t * pSrc,
         uint32_t fftLen,
@@ -416,7 +405,7 @@ ARM_DSP_ATTRIBUTE void arm_split_rifft_q31(
         i -= 1;
     }
 }
-#elif !defined(ARM_MATH_NEON) || defined(ARM_MATH_AUTOVECTORIZE)
+#elif !defined(ARM_MATH_NEON)
 ARM_DSP_ATTRIBUTE void arm_split_rifft_q31(
         q31_t * pSrc,
         uint32_t fftLen,

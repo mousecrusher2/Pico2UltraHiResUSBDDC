@@ -43,6 +43,14 @@
 #define ARM_MIXED_RADIX_FFT 1
 #endif
 
+#if !defined(ARM_MATH_NEON)
+#if defined(ARM_MFCC_CFFT_BASED)
+#if !defined(ARM_MFCC_USE_CFFT)
+#define ARM_MFCC_USE_CFFT
+#endif
+#endif
+#endif
+
 #ifdef   __cplusplus
 extern "C"
 {
@@ -90,6 +98,9 @@ extern "C"
  *  With this new Neon specific initialization you can use longer lengths.
  *  With CFFT, you can also use lengths containing radix 3 and/or 5 (but
  *  the length must still be a multiple of 4).
+ * 
+ * @par Size of buffers according to the target architecture and datatype:
+ *      They are described on the page \ref transformbuffers "transform buffers".
  */
 
 
@@ -258,7 +269,7 @@ extern "C"
   /**
    * @brief Instance structure for the fixed-point CFFT/CIFFT function.
    */
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
 typedef struct
 {
           uint32_t fftLen;                   /**< length of the FFT. */
@@ -301,7 +312,7 @@ arm_status arm_cfft_init_q15(
 
 
 
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
 
 extern arm_cfft_instance_q15 *arm_cfft_init_dynamic_q15(uint32_t fftLen);
 
@@ -323,7 +334,7 @@ void arm_cfft_q15(
   /**
    * @brief Instance structure for the fixed-point CFFT/CIFFT function.
    */
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
 typedef struct
 {
           uint32_t fftLen;                   /**< length of the FFT. */
@@ -364,7 +375,7 @@ arm_status arm_cfft_init_q31(
   arm_cfft_instance_q31 * S,
   uint16_t fftLen);
 
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
 
 extern arm_cfft_instance_q31 *arm_cfft_init_dynamic_q31(uint32_t fftLen);
 
@@ -383,7 +394,7 @@ void arm_cfft_q31(
           uint8_t bitReverseFlag);
 #endif
 
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
 typedef struct
 {
           uint32_t fftLen;                   /**< length of the FFT. */
@@ -428,7 +439,7 @@ arm_status arm_cfft_init_16_f32(arm_cfft_instance_f32 * S);
   arm_cfft_instance_f32 * S,
   uint16_t fftLen);
 
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
 
 extern arm_cfft_instance_f32 *arm_cfft_init_dynamic_f32(uint32_t fftLen);
 
@@ -484,7 +495,7 @@ arm_status arm_cfft_init_16_f64(arm_cfft_instance_f64 * S);
   /**
    * @brief Instance structure for the Q15 RFFT/RIFFT function.
    */
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
   typedef struct
   {
     uint32_t nfft;
@@ -510,7 +521,7 @@ arm_status arm_cfft_init_16_f64(arm_cfft_instance_f64 * S);
   } arm_rfft_instance_q15;
 #endif 
   
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
 
 extern arm_rfft_instance_q15 *arm_rfft_init_dynamic_q15(uint32_t fftLenReal);
 
@@ -612,7 +623,7 @@ arm_status arm_rfft_init_8192_q15(
   /**
    * @brief Instance structure for the Q31 RFFT/RIFFT function.
    */
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
   typedef struct
   {
     uint32_t nfft;
@@ -639,7 +650,7 @@ arm_status arm_rfft_init_8192_q15(
 #endif 
 
 
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
 
 extern arm_rfft_instance_q31 *arm_rfft_init_dynamic_q31(uint32_t fftLenReal);
 
@@ -786,7 +797,7 @@ void arm_rfft_fast_f64(
   /**
    * @brief Instance structure for the floating-point RFFT/RIFFT function.
    */
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
   typedef struct
   {
     uint32_t nfft;
@@ -821,7 +832,7 @@ arm_status arm_rfft_fast_init_f32 (
          arm_rfft_fast_instance_f32 * S,
          uint16_t fftLen);
 
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
 
 extern arm_rfft_fast_instance_f32 *arm_rfft_fast_init_dynamic_f32 (uint32_t fftLen);
 
@@ -852,7 +863,7 @@ typedef struct
      uint32_t fftLen; /**< FFT length */
      uint32_t nbMelFilters; /**< Number of Mel filters */
      uint32_t nbDctOutputs; /**< Number of DCT outputs */
-#if defined(ARM_MFCC_CFFT_BASED)
+#if defined(ARM_MFCC_USE_CFFT)
      /* Implementation of the MFCC is using a CFFT */
      arm_cfft_instance_f32 cfft; /**< Internal CFFT instance */
 #else
@@ -969,7 +980,7 @@ arm_status arm_mfcc_init_f32(
   @param[out]     pDst  points to the output MFCC values
   @param[inout]     pTmp  points to a temporary buffer of complex
  */
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
 void arm_mfcc_f32(
   const arm_mfcc_instance_f32 * S,
   float32_t *pSrc,
@@ -999,7 +1010,7 @@ typedef struct
      uint32_t fftLen; /**< FFT length */
      uint32_t nbMelFilters; /**< Number of Mel filters */
      uint32_t nbDctOutputs; /**< Number of DCT outputs */
-#if defined(ARM_MFCC_CFFT_BASED)
+#if defined(ARM_MFCC_USE_CFFT)
      /* Implementation of the MFCC is using a CFFT */
      arm_cfft_instance_q31 cfft; /**< Internal CFFT instance */
 #else
@@ -1117,7 +1128,7 @@ arm_status arm_mfcc_init_q31(
   @param[inout]     pTmp  points to a temporary buffer of complex
   @return        error status
  */
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
   arm_status arm_mfcc_q31(
   const arm_mfcc_instance_q31 * S,
   q31_t *pSrc,
@@ -1147,7 +1158,7 @@ typedef struct
      uint32_t fftLen; /**< FFT length */
      uint32_t nbMelFilters; /**< Number of Mel filters */
      uint32_t nbDctOutputs; /**< Number of DCT outputs */
-#if defined(ARM_MFCC_CFFT_BASED)
+#if defined(ARM_MFCC_USE_CFFT)
      /* Implementation of the MFCC is using a CFFT */
      arm_cfft_instance_q15 cfft; /**< Internal CFFT instance */
 #else
@@ -1265,7 +1276,7 @@ arm_status arm_mfcc_init_q15(
   @param[inout]     pTmp  points to a temporary buffer of complex
   @return        error status
  */
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON)
   arm_status arm_mfcc_q15(
   const arm_mfcc_instance_q15 * S,
   q15_t *pSrc,
@@ -1281,6 +1292,114 @@ arm_status arm_mfcc_init_q15(
   q31_t *pTmp
   );
 #endif
+
+/**
+  @brief Calculate required length for the temporary buffer
+  @param[in] arch Target architecture identification
+  @param[in] dt Data type of the input data
+  @param[in] nb_samples Number of samples in the input data
+  @param[in] buf_id Identification for the temporary buffer
+  @return Length in datatype elements (real numbers) for the temporary buffer
+
+  @note 0 means not applicable (temporary buffer not needed)
+  @note -1 means error : configuration not supported
+*/
+extern int32_t arm_cfft_tmp_buffer_size(arm_math_target_arch arch,
+                                         arm_math_datatype dt,
+                                         uint32_t nb_samples,
+                                         uint32_t buf_id);
+
+/**                                      
+  @brief Calculate required length for the output buffer
+  @param[in] arch Target architecture identification
+  @param[in] dt Data type of the input data
+  @param[in] nb_samples Number of samples in the input data
+  @return Length in datatype elements (real numbers) for the temporary buffer
+
+  @note 0 means not applicable (temporary buffer not needed)
+  @note -1 means error : configuration not supported
+*/
+extern int32_t arm_cfft_output_buffer_size(arm_math_target_arch arch,
+                                            arm_math_datatype dt,
+                                            uint32_t nb_samples);
+
+/**
+  @brief Calculate required length for the output buffer
+  @param[in] arch Target architecture identification
+  @param[in] dt Data type of the input data
+  @param[in] nb_samples Number of samples in the input data
+  @return Length in datatype elements (real numbers) for the temporary buffer
+
+  @note 0 means not applicable (temporary buffer not needed)
+  @note -1 means error : configuration not supported
+*/
+extern int32_t arm_cifft_output_buffer_size(arm_math_target_arch arch,
+                                             arm_math_datatype dt,
+                                             uint32_t nb_samples);
+
+/**
+   @brief Calculate required length for the temporary buffer for both RFFT and RIFFT
+   @param[in] arch Target architecture identification
+   @param[in] dt Data type of the input data
+   @param[in] nb_samples Number of samples in the input data
+   @param[in] buf_id Identification for the temporary buffer
+   @return Length in datatype elements (real numbers) for the temporary buffer
+
+   @note 0 means not applicable (temporary buffer not needed)
+   @note -1 means error : configuration not supported
+*/
+extern int32_t arm_rfft_tmp_buffer_size(arm_math_target_arch arch,
+                                         arm_math_datatype dt,
+                                         uint32_t nb_samples,
+                                         uint32_t buf_id);
+
+/**
+   @brief Calculate required length for the output buffer
+   @param[in] arch Target architecture identification
+   @param[in] dt Data type of the input data
+   @param[in] nb_samples Number of samples in the input data
+   @return Length in datatype elements (real numbers) for the output buffer
+
+   @note 0 means not applicable (temporary buffer not needed)
+   @note -1 means error : configuration not supported
+*/
+extern int32_t arm_rfft_output_buffer_size(arm_math_target_arch arch,
+                                            arm_math_datatype dt,
+                                            uint32_t nb_samples);
+
+
+/** 
+ * @brief Calculate required length for the input buffer
+ * @param[in] arch Target architecture identification
+ * @param[in] dt Data type of the input data
+ * @param[in] nb_samples RFFT length in samples
+ * @param[in] buf_id Identification for the temporary buffer
+ * @return Length in datatype elements (real numbers) for the input buffer
+ * 
+ * @note 0 means not applicable (temporary buffer not needed)
+ * @note -1 means error : configuration not supported
+ */
+extern int32_t arm_rifft_input_buffer_size(arm_math_target_arch arch,
+                                            arm_math_datatype dt,
+                                            uint32_t nb_samples);
+
+/**
+   @brief Calculate required length for the temporary buffer
+   @param[in] arch Target architecture identification
+   @param[in] dt Data type of the input data
+   @param[in] nb_samples Number of samples in the input data
+   @param[in] buf_id Identification for the temporary buffer
+   @param[in] use_cfft 1 if implementastion uses CFFT, 0 if RFFT
+   @return Length in datatype elements (real numbers) for the temporary buffer
+
+   @note 0 means not applicable (temporary buffer not needed)
+   @note -1 means error : configuration not supported
+*/
+extern int32_t arm_mfcc_tmp_buffer_size(arm_math_target_arch arch,
+                                         arm_math_datatype dt,
+                                         uint32_t nb_samples,
+                                         uint32_t buf_id,
+                                         uint32_t use_cfft);
 
 #ifdef   __cplusplus
 }

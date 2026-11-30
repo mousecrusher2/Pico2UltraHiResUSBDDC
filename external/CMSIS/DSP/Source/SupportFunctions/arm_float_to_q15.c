@@ -1,4 +1,4 @@
-/* ----------------------------------------------------------------------
+﻿/* ----------------------------------------------------------------------
  * Project:      CMSIS DSP Library
  * Title:        arm_float_to_q15.c
  * Description:  Converts the elements of the floating-point vector to Q15 vector
@@ -8,6 +8,7 @@
  *
  * Target Processor: Cortex-M and Cortex-A cores
  * -------------------------------------------------------------------- */
+
 /*
  * Copyright (C) 2010-2021 ARM Limited or its affiliates. All rights reserved.
  *
@@ -25,6 +26,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "arm_compiler_specific.h"
+
 
 #include "dsp/support_functions.h"
 
@@ -65,7 +68,7 @@ ARM_DSP_ATTRIBUTE void arm_float_to_q15(
   uint32_t blockSize)
 {
     uint32_t         blkCnt;
-    float32_t       maxQ = (float32_t) Q15_MAX;
+    float32_t       maxQ = (float32_t) (Q15_MAX) + 1.0f;
     f32x4x2_t       tmp;
     q15x8_t         vecDst = { 0 };
 #ifdef ARM_MATH_ROUNDING

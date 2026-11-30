@@ -55,6 +55,9 @@ set(CMSIS_DSP_SOURCES
         external/CMSIS/DSP/Source/TransformFunctions/arm_rfft_fast_f32.c
         external/CMSIS/DSP/Source/TransformFunctions/arm_rfft_fast_init_f32.c
 )
+set_source_files_properties(${CMSIS_DSP_SOURCES} PROPERTIES
+        INCLUDE_DIRECTORIES ${CMAKE_CURRENT_LIST_DIR}/external/CMSIS/DSP/PrivateInclude
+)
 
 # Add executable. Default name is the project name, version 0.1
 add_executable(Pico2UltraHiResUSBDDC

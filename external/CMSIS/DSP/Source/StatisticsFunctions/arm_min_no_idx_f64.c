@@ -1,4 +1,4 @@
-/* ----------------------------------------------------------------------
+﻿/* ----------------------------------------------------------------------
  * Project:      CMSIS DSP Library
  * Title:        arm_min_no_idx_f64.c
  * Description:  Maximum value of a floating-point vector without returning the index
@@ -8,6 +8,7 @@
  *
  * Target Processor: Cortex-M and Cortex-A cores
  * -------------------------------------------------------------------- */
+
 /*
  * Copyright (C) 2010-2021 ARM Limited or its affiliates. All rights reserved.
  *
@@ -25,6 +26,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "arm_compiler_specific.h"
+
 
 #include "dsp/statistics_functions.h"
 
@@ -52,7 +55,7 @@ ARM_DSP_ATTRIBUTE void arm_min_no_idx_f64(
     float64_t   minValue = F64_MAX;
     float64_t   newVal;
     uint32_t blkCnt ;
-#if defined(ARM_MATH_NEON) && defined(__aarch64__)
+#if defined(ARM_MATH_NEON) && defined(__aarch64__) 
     float64x2_t minValueV , newValV ;
     minValueV = vdupq_n_f64(F64_MAX);
     blkCnt = blockSize >> 1U;

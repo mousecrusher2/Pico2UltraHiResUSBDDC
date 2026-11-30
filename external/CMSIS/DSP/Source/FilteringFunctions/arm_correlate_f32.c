@@ -1,4 +1,4 @@
-/* ----------------------------------------------------------------------
+﻿/* ----------------------------------------------------------------------
  * Project:      CMSIS DSP Library
  * Title:        arm_correlate_f32.c
  * Description:  Correlation of floating-point sequences
@@ -8,6 +8,7 @@
  *
  * Target Processor: Cortex-M and Cortex-A cores
  * -------------------------------------------------------------------- */
+
 /*
  * Copyright (C) 2010-2021 ARM Limited or its affiliates. All rights reserved.
  *
@@ -25,6 +26,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "arm_compiler_specific.h"
+
 
 #include "dsp/filtering_functions.h"
 
@@ -314,7 +317,7 @@ ARM_DSP_ATTRIBUTE void arm_correlate_f32(
         float32_t * pDst)
 {
 
-#if defined(ARM_MATH_DSP) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_DSP) || defined(ARM_MATH_NEON) 
   
   const float32_t *pIn1;                               /* InputA pointer */
   const float32_t *pIn2;                               /* InputB pointer */
@@ -434,7 +437,7 @@ ARM_DSP_ATTRIBUTE void arm_correlate_f32(
     /* Accumulator is made zero for every iteration */
     sum = 0.0f;
 
-#if defined (ARM_MATH_LOOPUNROLL) || defined(ARM_MATH_NEON)
+#if defined (ARM_MATH_LOOPUNROLL) || defined(ARM_MATH_NEON) 
 
     /* Loop unrolling: Compute 4 outputs at a time */
     k = count >> 2U;
@@ -459,7 +462,7 @@ ARM_DSP_ATTRIBUTE void arm_correlate_f32(
     }
 
     accum = vpadd_f32(vget_low_f32(res), vget_high_f32(res));
-    sum += accum[0] + accum[1];
+    sum += vget_lane_f32(accum, 0) + vget_lane_f32(accum, 1);
 
     k = count & 0x3;
 #else
@@ -553,7 +556,7 @@ ARM_DSP_ATTRIBUTE void arm_correlate_f32(
     /* Loop unrolling: Compute 4 outputs at a time */
     blkCnt = blockSize2 >> 2U;
 
-#if defined(ARM_MATH_NEON)
+#if defined(ARM_MATH_NEON) 
       float32x4_t c;
       float32x4_t x1v;
       float32x4_t x2v;
@@ -569,7 +572,7 @@ ARM_DSP_ATTRIBUTE void arm_correlate_f32(
       acc2 = 0.0f;
       acc3 = 0.0f;
 
-#if defined(ARM_MATH_NEON)
+#if defined(ARM_MATH_NEON) 
       /* Compute 4 MACs simultaneously. */
       k = srcBLen >> 2U;
 
@@ -585,19 +588,19 @@ ARM_DSP_ATTRIBUTE void arm_correlate_f32(
         py += 4;
 
         x = x1v;
-        res = vmlaq_n_f32(res,x,c[0]);
+        res = vmlaq_n_f32(res,x,vgetq_lane_f32(c,0));
 
         x = vextq_f32(x1v,x2v,1);
 
-        res = vmlaq_n_f32(res,x,c[1]);
+        res = vmlaq_n_f32(res,x,vgetq_lane_f32(c,1));
 
         x = vextq_f32(x1v,x2v,2);
 
-	res = vmlaq_n_f32(res,x,c[2]);
+	res = vmlaq_n_f32(res,x,vgetq_lane_f32(c,2));
 
         x = vextq_f32(x1v,x2v,3);
 
-	res = vmlaq_n_f32(res,x,c[3]);
+	res = vmlaq_n_f32(res,x,vgetq_lane_f32(c,3));
 
         x1v = x2v;
         px+=4;
@@ -615,11 +618,10 @@ ARM_DSP_ATTRIBUTE void arm_correlate_f32(
         res = vmlaq_n_f32(res,x1v,c0);
 
         /* Reuse the present samples for the next MAC */
-        x1v[0] = x1v[1];
-        x1v[1] = x1v[2];
-        x1v[2] = x1v[3];
-
-        x1v[3] = *(px++);
+        x1v = vsetq_lane_f32(vgetq_lane_f32(x1v,1),x1v,0);
+        x1v = vsetq_lane_f32(vgetq_lane_f32(x1v,2),x1v,1);
+        x1v = vsetq_lane_f32(vgetq_lane_f32(x1v,3),x1v,2);
+        x1v = vsetq_lane_f32(*(px++),x1v,3);
 
         /* Decrement the loop counter */
         k--;
@@ -627,10 +629,10 @@ ARM_DSP_ATTRIBUTE void arm_correlate_f32(
 
       px-=1;
 
-      acc0 = res[0];
-      acc1 = res[1];
-      acc2 = res[2];
-      acc3 = res[3];
+      acc0 = vgetq_lane_f32(res,0);
+      acc1 = vgetq_lane_f32(res,1);
+      acc2 = vgetq_lane_f32(res,2);
+      acc3 = vgetq_lane_f32(res,3);
 #else
       /* read x[0], x[1], x[2] samples */
       x0 = *px++;
@@ -778,7 +780,7 @@ ARM_DSP_ATTRIBUTE void arm_correlate_f32(
       /* Accumulator is made zero for every iteration */
       sum = 0.0f;
 
-#if defined (ARM_MATH_LOOPUNROLL) || defined(ARM_MATH_NEON)
+#if defined (ARM_MATH_LOOPUNROLL) || defined(ARM_MATH_NEON) 
 
     /* Loop unrolling: Compute 4 outputs at a time */
       k = srcBLen >> 2U;
@@ -802,7 +804,7 @@ ARM_DSP_ATTRIBUTE void arm_correlate_f32(
     }
 
     accum = vpadd_f32(vget_low_f32(res), vget_high_f32(res));
-    sum += accum[0] + accum[1];
+    sum += vget_lane_f32(accum, 0) + vget_lane_f32(accum, 1);
 #else
       /* First part of the processing with loop unrolling.  Compute 4 MACs at a time.
        ** a second loop below computes MACs for the remaining 1 to 3 samples. */
@@ -926,12 +928,12 @@ ARM_DSP_ATTRIBUTE void arm_correlate_f32(
     /* Accumulator is made zero for every iteration */
     sum = 0.0f;
 
-#if defined (ARM_MATH_LOOPUNROLL) || defined(ARM_MATH_NEON)
+#if defined (ARM_MATH_LOOPUNROLL) || defined(ARM_MATH_NEON) 
 
     /* Loop unrolling: Compute 4 outputs at a time */
     k = count >> 2U;
 
-#if defined(ARM_MATH_NEON)
+#if defined(ARM_MATH_NEON) 
     float32x4_t x,y;
     float32x4_t res = vdupq_n_f32(0) ;
     float32x2_t accum = vdup_n_f32(0);
@@ -951,7 +953,7 @@ ARM_DSP_ATTRIBUTE void arm_correlate_f32(
     }
 
     accum = vpadd_f32(vget_low_f32(res), vget_high_f32(res));
-    sum += accum[0] + accum[1];
+    sum += vget_lane_f32(accum, 0) + vget_lane_f32(accum, 1);
 #else
     /* First part of the processing with loop unrolling.  Compute 4 MACs at a time.
      ** a second loop below computes MACs for the remaining 1 to 3 samples. */

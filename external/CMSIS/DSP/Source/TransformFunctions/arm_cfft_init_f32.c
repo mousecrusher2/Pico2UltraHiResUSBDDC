@@ -1,4 +1,4 @@
-/* ----------------------------------------------------------------------
+﻿/* ----------------------------------------------------------------------
  * Project:      CMSIS DSP Library
  * Title:        arm_cfft_init_f32.c
  * Description:  Initialization function for cfft f32 instance
@@ -6,6 +6,7 @@
  *
  * Target Processor: Cortex-M and Cortex-A cores
  * -------------------------------------------------------------------- */
+
 /*
  * Copyright (C) 2010-2024 ARM Limited or its affiliates. All rights reserved.
  *
@@ -23,6 +24,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "arm_compiler_specific.h"
+
 
 /**
  * @defgroup ComplexFFTF32 Complex FFT F32
@@ -95,7 +98,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_cfft_init_##LEN##_f32(                         
     return (status);                                                            \
 }
 
-#elif defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+#elif defined(ARM_MATH_NEON)
 
 #include "arm_neon_tables.h"
 

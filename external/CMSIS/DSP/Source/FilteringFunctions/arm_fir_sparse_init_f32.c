@@ -1,4 +1,4 @@
-/* ----------------------------------------------------------------------
+﻿/* ----------------------------------------------------------------------
  * Project:      CMSIS DSP Library
  * Title:        arm_fir_sparse_init_f32.c
  * Description:  Floating-point sparse FIR filter initialization function
@@ -8,6 +8,7 @@
  *
  * Target Processor: Cortex-M and Cortex-A cores
  * -------------------------------------------------------------------- */
+
 /*
  * Copyright (C) 2010-2021 ARM Limited or its affiliates. All rights reserved.
  *
@@ -25,12 +26,21 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "arm_compiler_specific.h"
+
 
 #include "dsp/filtering_functions.h"
 
 /**
   @ingroup groupFilters
  */
+
+/**
+  @defgroup FIR_Lattice Finite Impulse Response (FIR) Lattice Filters
+
+  @deprecated Those functions are no more tested nor maintained and will be removed in
+              a future version.
+*/
 
 /**
   @addtogroup FIR_Sparse
@@ -52,7 +62,7 @@
                    <code>pState</code> holds the filter's state variables and must be of length
                    <code>maxDelay + blockSize</code>, where <code>maxDelay</code>
                    is the maximum number of delay line values.
-                   <code>blockSize</code> is the 
+                   <code>blockSize</code> is the
                    number of samples processed by the <code>arm_fir_sparse_f32()</code> function.
  */
 

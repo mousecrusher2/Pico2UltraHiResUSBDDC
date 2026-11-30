@@ -1,4 +1,4 @@
-/* ----------------------------------------------------------------------
+﻿/* ----------------------------------------------------------------------
  * Project:      CMSIS DSP Library
  * Title:        arm_float_to_q31.c
  * Description:  Converts the elements of the floating-point vector to Q31 vector
@@ -8,6 +8,7 @@
  *
  * Target Processor: Cortex-M and Cortex-A cores
  * -------------------------------------------------------------------- */
+
 /*
  * Copyright (C) 2010-2021 ARM Limited or its affiliates. All rights reserved.
  *
@@ -25,6 +26,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "arm_compiler_specific.h"
+
 
 #include "dsp/support_functions.h"
 
@@ -75,7 +78,7 @@ ARM_DSP_ATTRIBUTE void arm_float_to_q31(
   uint32_t blockSize)
 {
     uint32_t         blkCnt;
-    float32_t       maxQ = (float32_t) Q31_MAX;
+    float32_t       maxQ = (float32_t) (Q31_MAX) + 1.0f;
     f32x4_t         vecDst;
 #ifdef ARM_MATH_ROUNDING
     float32_t in;

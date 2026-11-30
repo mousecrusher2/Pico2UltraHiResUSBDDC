@@ -1,4 +1,4 @@
-/* ----------------------------------------------------------------------
+﻿/* ----------------------------------------------------------------------
  * Project:      CMSIS DSP Library
  * Title:        arm_mse_f64.c
  * Description:  Double floating point mean square error
@@ -8,6 +8,7 @@
  *
  * Target Processor: Cortex-M and Cortex-A cores
  * -------------------------------------------------------------------- */
+
 /*
  * Copyright (C) 2010-2022 ARM Limited or its affiliates. All rights reserved.
  *
@@ -25,6 +26,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "arm_compiler_specific.h"
+
 
 #include "dsp/statistics_functions.h"
 
@@ -56,7 +59,7 @@ ARM_DSP_ATTRIBUTE void arm_mse_f64(
     uint32_t blkCnt;                               /* Loop counter */
     float64_t inA, inB;
     float64_t sum = 0.0;
-#if defined(ARM_MATH_NEON) && defined(__aarch64__)
+#if defined(ARM_MATH_NEON) && defined(__aarch64__) 
     
     float64x2_t inAV , inBV , subV, sumV;
     sumV = vdupq_n_f64(0.0);
@@ -110,7 +113,7 @@ ARM_DSP_ATTRIBUTE void arm_mse_f64(
 #endif
 #endif
 
-#if defined(__clang__) && defined(ARM_MATH_NEON) && defined(__aarch64__)
+#if defined(__clang__) && defined(ARM_MATH_NEON) && defined(__aarch64__) 
     #pragma clang loop vectorize(enable) unroll(disable)
 #endif
     while (blkCnt > 0U)

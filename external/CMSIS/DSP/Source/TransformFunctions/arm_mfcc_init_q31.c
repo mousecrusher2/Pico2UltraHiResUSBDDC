@@ -1,4 +1,4 @@
-/* ----------------------------------------------------------------------
+﻿/* ----------------------------------------------------------------------
  * Project:      CMSIS DSP Library
  * Title:        arm_mfcc_init_q31.c
  * Description:  MFCC initialization function for the q31 version
@@ -8,6 +8,7 @@
  *
  * Target Processor: Cortex-M and Cortex-A cores
  * -------------------------------------------------------------------- */
+
 /*
  * Copyright (C) 2010-2021 ARM Limited or its affiliates. All rights reserved.
  *
@@ -25,8 +26,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "arm_compiler_specific.h"
 
-#if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
+
+#if defined(ARM_MATH_NEON) 
 #define RFFT_INIT(L) \
   status=arm_rfft_init_q31(&(S->rfft),L);
 #define RFFT_INIT_WITH_LEN(L) \
@@ -37,6 +40,9 @@
 #define RFFT_INIT_WITH_LEN(L) \
   status=arm_rfft_init_##L##_q31(&(S->rfft),0,1);
 #endif 
+
+
+
 
 /**
  * @defgroup MFCCQ31 MFCC Q31
@@ -122,7 +128,8 @@ ARM_DSP_ATTRIBUTE arm_status arm_mfcc_init_q31(
  S->filterCoefs=filterCoefs;
  S->windowCoefs=windowCoefs;
 
- #if defined(ARM_MFCC_CFFT_BASED)
+
+ #if defined(ARM_MFCC_USE_CFFT)
  status=arm_cfft_init_q31(&(S->cfft),fftLen);
  #else
   RFFT_INIT(fftLen);
@@ -131,7 +138,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_mfcc_init_q31(
  return(status);
 }
 
-#if defined(ARM_MFCC_CFFT_BASED)
+#if defined(ARM_MFCC_USE_CFFT)
 #define MFCC_INIT_Q31(LEN)                    \
 ARM_DSP_ATTRIBUTE arm_status arm_mfcc_init_##LEN##_q31(         \
   arm_mfcc_instance_q31 * S,                  \

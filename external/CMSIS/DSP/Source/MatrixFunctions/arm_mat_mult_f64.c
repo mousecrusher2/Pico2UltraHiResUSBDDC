@@ -1,4 +1,4 @@
-/* ----------------------------------------------------------------------
+﻿/* ----------------------------------------------------------------------
  * Project:      CMSIS DSP Library
  * Title:        arm_mat_mult_f64.c
  * Description:  Floating-point matrix multiplication
@@ -8,6 +8,7 @@
  *
  * Target Processor: Cortex-M and Cortex-A cores
  * -------------------------------------------------------------------- */
+
 /*
  * Copyright (C) 2010-2021 ARM Limited or its affiliates. All rights reserved.
  *
@@ -25,6 +26,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "arm_compiler_specific.h"
+
 
 #include "dsp/matrix_functions.h"
 #if defined(ARM_MATH_NEON) && defined(__aarch64__)
@@ -167,6 +170,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_mat_mult_f64(
         acc5 = vdupq_n_f64(0.0);
         acc6 = vdupq_n_f64(0.0);
         acc7 = vdupq_n_f64(0.0);
+        temp = vdupq_n_f64(0.0);
 
         /* Compute 2 MACs simultaneously. */
         colCnt = numColsA >> 1U;
@@ -304,6 +308,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_mat_mult_f64(
         pIn1 = pInA;
 
         acc0 = vdupq_n_f64(0.0);
+        temp = vdupq_n_f64(0.0);
 
         /* Compute 4 MACs simultaneously. */
         colCnt = numColsA >> 1U;

@@ -1,4 +1,4 @@
-/* ----------------------------------------------------------------------
+﻿/* ----------------------------------------------------------------------
  * Project:      CMSIS DSP Library
  * Title:        arm_mat_mult_f16.c
  * Description:  Floating-point matrix multiplication
@@ -8,6 +8,7 @@
  *
  * Target Processor: Cortex-M and Cortex-A cores
  * -------------------------------------------------------------------- */
+
 /*
  * Copyright (C) 2010-2021 ARM Limited or its affiliates. All rights reserved.
  *
@@ -25,6 +26,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "arm_compiler_specific.h"
+
 
 #include "dsp/matrix_functions_f16.h"
 
@@ -620,7 +623,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_mat_mult_f16(
 }
 #else
 
-#if defined(ARM_MATH_NEON_FLOAT16) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_NEON_FLOAT16)
 
 /**
  * @brief Floating-point matrix multiplication.
@@ -633,6 +636,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_mat_mult_f16(
 
  #define LANE 8
  #define DTYPE float16_t
+ #define HEADERTYPE DTYPE
  #define VEC float16x8_t
  #define VECACC float16x8_t
  #define FLOATALGO

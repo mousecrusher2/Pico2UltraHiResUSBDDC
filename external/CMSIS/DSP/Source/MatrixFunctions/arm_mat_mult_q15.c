@@ -1,4 +1,4 @@
-/* ----------------------------------------------------------------------
+﻿/* ----------------------------------------------------------------------
  * Project:      CMSIS DSP Library
  * Title:        arm_mat_mult_q15.c
  * Description:  Q15 matrix multiplication
@@ -8,6 +8,7 @@
  *
  * Target Processor: Cortex-M and Cortex-A cores
  * -------------------------------------------------------------------- */
+
 /*
  * Copyright (C) 2010-2021 ARM Limited or its affiliates. All rights reserved.
  *
@@ -25,6 +26,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "arm_compiler_specific.h"
+
 
 #include "dsp/matrix_functions.h"
 
@@ -645,6 +648,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_mat_mult_q15(
 #define LANE 8
 
 #define DTYPE q15_t
+#define HEADERTYPE DTYPE
 #define VEC int16x8_t
 #define VECACC struct { \
     int64x2_t val[4];   \
