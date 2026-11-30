@@ -1,18 +1,20 @@
 # Pico2UltraHiResUSBDDC (USB Digital Audio Device)
 
+本リポジトリは [ArqAlice/Pico2UltraHiResUSBDDC](https://github.com/ArqAlice/Pico2UltraHiResUSBDDC) のフォークです。
+
 本プロジェクトは、RP2350(RaspberryPiPico2)上で動作する、**USB Audio Class 1.0** に準拠した **USBデジタルオーディオコンバータ（USB-DDC）** です。
 USB経由で入力された2ch PCMオーディオ信号に対し、高品質なアップサンプリング処理を行い、**I²Sインターフェイス**を通じてDACチップへ出力します。
 
 ---
 
-## 🔍 概要
+## 概要
 
 本デバイスは、PCなどのUSBホストからオーディオ信号を受け取り、**リアルタイムで最大32倍のアップサンプリング**を行い、DACチップへ32bit I²S形式で出力するUSB-DDC（Digital to Digital Converter）です。
 信号処理には Raspberry Pi Pico2（RP2350）を採用し、**マルチコア構成・DMA・PIO** を駆使して低遅延・高精度なオーディオ信号伝送を実現しています。
 
 ---
 
-## ✨ 特長
+## 特長
 
 - USB Audio Class 1.0 準拠（OS標準ドライバで動作）
 - リアルタイム・FIR/IIRハイブリッドフィルタによる最大32倍アップサンプリング(16倍以下ではすべてFIRで変換します)
@@ -21,7 +23,7 @@ USB経由で入力された2ch PCMオーディオ信号に対し、高品質な�
 
 ---
 
-## 🔈 入力仕様（USB側）
+## 入力仕様（USB側）
 
 | パラメータ       | 値                                |
 | ---------------- | --------------------------------- |
@@ -32,7 +34,7 @@ USB経由で入力された2ch PCMオーディオ信号に対し、高品質な�
 
 ---
 
-## 🔊 出力仕様（I²S側）
+## 出力仕様（I²S側）
 
 | パラメータ     | 値                                                                              |
 | -------------- | ------------------------------------------------------------------------------- |
@@ -44,7 +46,7 @@ USB経由で入力された2ch PCMオーディオ信号に対し、高品質な�
 
 ---
 
-## 🎧 対応DACチップ
+## 対応DACチップ
 
 - **TI PCM5102**
 - **ESS ES9038Q2M**
@@ -54,7 +56,7 @@ USB経由で入力された2ch PCMオーディオ信号に対し、高品質な�
 
 ---
 
-## ⚙ 使用技術・構成
+## 使用技術・構成
 
 - **RP2350**（Raspberry Pi Pico2）
 - **DMA + PIO による I²S 出力**
@@ -71,7 +73,7 @@ USB経由で入力された2ch PCMオーディオ信号に対し、高品質な�
 
 ---
 
-## 🔧 ビルド・使用方法
+## ビルド・使用方法
 
 1. VisualStudioCode上でRaspbarryPiPico拡張機能をインストール・有効化してください
 2. 本リポジトリをクローンしてください
@@ -81,7 +83,7 @@ USB経由で入力された2ch PCMオーディオ信号に対し、高品質な�
 
 ---
 
-## 🔧 コンフィグレーション
+## コンフィグレーション
 
 RP2350(RaspberryPiPico2)上の仕様で可能な範囲で、出力ピンアサインおよびアップサンプリング設定を任意に変更できます。
 変更する場合は、 src/common.h にある"User Configurable"項を編集してください
@@ -135,14 +137,14 @@ ES9038Q2Mを使用する場合は「ES9038Q2M」、ES909Q2Mを使用する場合
 
 なお、ES9039Q2Mは1536kHz/1411.2kHz入力をサポートせず、768kHz/705.6kHzまでとなるため、注意してください。
 
-## 📚 ライセンス
+## ライセンス
 
 MIT License
 Copyright 2025 ArqAlice
 
 ---
 
-## 📝 参考文献
+## 参考文献
 
 - [Interface ラズパイPico DAC特設ページ](https://interface.cqpub.co.jp/pico_dac/)
 - [USB Audio Class 1.0 Spec (USB.org)](https://www.usb.org/documents)
