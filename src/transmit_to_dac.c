@@ -7,6 +7,7 @@
 
 #include "transmit_to_dac.h"
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -60,8 +61,8 @@ static dma_channel_config c_dma[DMA_TX_CHAIN_CHANNELS];
 static volatile uint8_t dma_ch_state[DMA_TX_CHAIN_CHANNELS];
 static DMA_TX_STRUCTURE dma_tx;
 
-volatile bool enable_output = false;
-volatile absolute_time_t time_start_output;
+atomic_bool enable_output = false;
+_Atomic uint32_t time_start_output_us;
 
 static inline void clear_dma_ch_state(void) {
     for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
@@ -265,36 +266,33 @@ static float from_core0_Rch[SIZE_DMA_TX_BUF / CORE1_UP_RATIO_MAX / UINT32_C(2)];
 static float upsr_core1_Lch[SIZE_DMA_TX_BUF / UINT32_C(2)];
 static float upsr_core1_Rch[SIZE_DMA_TX_BUF / UINT32_C(2)];
 
-// 転送用バッファを静的確保
-
-// 出力状態バッファ
-static volatile bool enable_output_prev = false;
-
 void __not_in_flash_func(dma_tx_start)(void) {
     int32_t length = get_size_using(&buffer_upsr_data_Lch_0);
+    bool enable_prev = atomic_load_explicit(&enable_output, memory_order_relaxed);
+    bool enable = enable_prev;
 
     // バッファに規定量以上のデータが溜まってから出力開始
     if (length > SIZE_BUFFER_FB_THRESHOLD) {
-        enable_output = true;
+        enable = true;
     }
 
     // 入ってくるデータが枯渇したうえで、DMA送信バッファ内のすべてのデータを送信完了したら出力停止
     else if ((length <= INT32_C(0)) && (dma_tx.using == UINT32_C(0))) {
-        enable_output = false;
+        enable = false;
     }
 
     // 出力開始した時間を取得
-    if (enable_output == true && enable_output_prev == false) {
-        time_start_output = get_absolute_time();
+    if (enable && !enable_prev) {
+        atomic_store_explicit(&time_start_output_us, time_us_32(), memory_order_relaxed);
         // Resync I2S frame phase on playback start to prevent L/R swap.
         pio_sm_set_enabled(pio, sm, false);
         pio_sm_clear_fifos(pio, sm);
         pio_sm_restart(pio, sm);
         reset_i2s_freq();
     }
-    enable_output_prev = enable_output;
+    atomic_store_explicit(&enable_output, enable, memory_order_release);
 
-    if (enable_output) {
+    if (enable) {
         // 入ってくるデータが枯渇した、またはDMA送信バッファに規定量以上データが蓄積されているときはデータ送信処理をしない
         if ((length > INT32_C(0)) && (dma_tx.using < SIZE_DMA_TX_BUF_STACK)) {
             uint32_t core1_block_len = upsampling_core1_get_block_len();
@@ -386,7 +384,8 @@ void __not_in_flash_func(dma_tx_start)(void) {
 // Output is fully stopped (no frame enabled and nothing queued in DMA).
 // Core1 uses this to decide when it is safe to enter WFI.
 bool dma_tx_is_quiesced(void) {
-    return (!enable_output) && (dma_tx.using == UINT32_C(0));
+    return !atomic_load_explicit(&enable_output, memory_order_relaxed)
+           && (dma_tx.using == UINT32_C(0));
 }
 
 // Playback is running but this iteration has nothing to submit (TX ring full).
@@ -394,12 +393,12 @@ bool dma_tx_is_quiesced(void) {
 // DMA completions are polled (no DMA IRQ), so we must keep re-arming via
 // dma_tx_start() at the short poll period.
 bool dma_tx_no_submit_pending(void) {
-    return enable_output && (dma_tx.using >= SIZE_DMA_TX_BUF_STACK);
+    return atomic_load_explicit(&enable_output, memory_order_relaxed)
+           && (dma_tx.using >= SIZE_DMA_TX_BUF_STACK);
 }
 
 // 出力を止める 次にデータが溜まると、出力を再開する
 void stop_output(void) {
-    enable_output = false;
-    enable_output_prev = false;
+    atomic_store_explicit(&enable_output, false, memory_order_relaxed);
     dma_stop_and_clear();
 }

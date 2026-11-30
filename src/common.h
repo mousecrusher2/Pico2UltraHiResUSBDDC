@@ -9,6 +9,7 @@
 #define COMMON_H_
 
 #include <math.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -75,7 +76,7 @@
 #define ESS_DPLL_BANDWIDTH (UINT8_C(0xA0)) // 0~255, 0 is DPLL off
 #define ESS_DPLL_LOCKSPEED (UINT8_C(8)) // 0~16
 #define LR_SWAP (false)
-#define TIME_ES9038Q2M_DEPOP_USEC (INT64_C(40000))
+#define TIME_ES9038Q2M_DEPOP_USEC (UINT32_C(40000))
 #define DAC_ENABLE_PIN (UINT32_C(5))
 
 // Other Function
@@ -198,7 +199,9 @@
 #define I2C_ESS_DAC_TRANSFER_INTERVAL_USEC (INT64_C(90))
 
 typedef struct {
-    uint32_t freq; // 周波数系列軸・倍率軸用(既存)
+    // 周波数系列軸・倍率軸用(既存) ホストが要求した周波数で、USBの割り込みで書き換える
+    _Atomic uint32_t freq;
+    // 以下はUSBの割り込みだけが読み書きする(USBを開始するまではmainで初期化する)
     uint32_t bit_depth; // ビット深度軸用(追加)
     int16_t now_volume;
     int16_t acq_volume;
@@ -217,14 +220,18 @@ extern RINGBUFFER buffer_upsr_data_Rch_0;
 extern AUDIO_STATE audio_state;
 // 信号処理で使うサンプル周波数 Core1を止めている間に、Core0のメインループだけが書き換える
 extern uint32_t active_freq;
-extern volatile bool is_high_power_mode;
-extern uint32_t now_playing;
+extern atomic_bool is_high_power_mode; // Core0のメインループだけが書き換える
+extern _Atomic uint32_t now_playing; // USBの割り込みだけが書き換える
 
 // general_func.c
 void setup_I2C(void);
 void volume_control(void);
 void renew_clock(bool is_high_power);
 void renew_clock_idle_down(bool enter);
+
+static inline bool get_is_high_power_mode(void) {
+    return atomic_load_explicit(&is_high_power_mode, memory_order_relaxed);
+}
 
 static inline int32_t saturation_i32(int32_t in, int32_t max, int32_t min) {
     if (in > max) {
@@ -282,7 +289,7 @@ static inline uint16_t ratio_to_bitshift(uint16_t ratio) {
 
 // アップサンプリング倍率取得関数(Core0)
 static inline uint16_t get_ratio_upsampling_core0(uint32_t freq) {
-    uint16_t base = is_high_power_mode ? CORE0_UP_RATIO_HP : CORE0_UP_RATIO_LP;
+    uint16_t base = get_is_high_power_mode() ? CORE0_UP_RATIO_HP : CORE0_UP_RATIO_LP;
     uint16_t ratio;
     switch (freq) {
         case UINT32_C(192000):
@@ -309,7 +316,7 @@ static inline uint16_t get_ratio_upsampling_core0(uint32_t freq) {
 static inline uint16_t get_ratio_upsampling_core1(void) {
     // 設定によってはHPとLPの値が同じになる
     // NOLINTNEXTLINE(bugprone-branch-clone)
-    uint16_t ratio = is_high_power_mode ? CORE1_UP_RATIO_HP : CORE1_UP_RATIO_LP;
+    uint16_t ratio = get_is_high_power_mode() ? CORE1_UP_RATIO_HP : CORE1_UP_RATIO_LP;
     if (ratio == UINT16_C(0)) {
         return UINT16_C(1);
     }

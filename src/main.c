@@ -5,6 +5,7 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -25,7 +26,7 @@
 #include "usb_device_control.h"
 
 // パワー管理
-volatile bool is_high_power_mode = true;
+atomic_bool is_high_power_mode = true;
 static bool idle_clock_down = false; // HIGH_POWER but LP settings applied (idle)
 
 // タイマー割り込み
@@ -51,7 +52,7 @@ I2C_RINGBUFFER i2c_ringbuffer0;
 // Audio State
 AUDIO_STATE audio_state;
 uint32_t active_freq = AUDIO_INITIAL_FREQ;
-uint32_t now_playing = UINT32_C(0);
+_Atomic uint32_t now_playing = UINT32_C(0);
 static uint32_t now_playing_old = UINT32_C(0);
 static bool is_cleared_buffer = false;
 
@@ -101,7 +102,7 @@ static void change_audio_config(uint32_t freq, bool is_high_power) {
     }
     pause_core1_and_clear_audio();
     active_freq = freq;
-    is_high_power_mode = is_high_power;
+    atomic_store_explicit(&is_high_power_mode, is_high_power, memory_order_relaxed);
     renew_clock(is_high_power);
     idle_clock_down = false;
     core1_resume();
@@ -110,16 +111,17 @@ static void change_audio_config(uint32_t freq, bool is_high_power) {
 // 割り込みで受け付けた要求と、定期的な処理を行う
 static void core0_housekeeping(void) {
     // ホストから要求された周波数に切り替える
-    uint32_t requested_freq = audio_state.freq;
+    uint32_t requested_freq = atomic_load_explicit(&audio_state.freq, memory_order_relaxed);
     if (requested_freq != active_freq) {
-        change_audio_config(requested_freq, is_high_power_mode);
+        change_audio_config(requested_freq, get_is_high_power_mode());
         last_audio_time_us = time_us_64(); // すぐに再生が始まるので、クロックを下げない
     }
 
     // ES9038Q2Mの周波数切り替え時のノイズ対策
     if (USE_ESS_DAC && KIND_ESS_DAC == ES9038Q2M && get_ess_dac_mute()) {
-        if (enable_output) {
-            int64_t elapsed_us = absolute_time_diff_us(time_start_output, get_absolute_time());
+        if (atomic_load_explicit(&enable_output, memory_order_acquire)) {
+            uint32_t elapsed_us =
+                time_us_32() - atomic_load_explicit(&time_start_output_us, memory_order_relaxed);
             if (elapsed_us > TIME_ES9038Q2M_DEPOP_USEC) {
                 ess_dac_unmute();
             }
@@ -137,14 +139,14 @@ static void core0_housekeeping(void) {
     // パワーモード切り替え
     bool is_high_power =
         (gpio_get(POWER_MODE_SWITCH_PIN) || ALWAYS_HIGH_POWER) && (!ALWAYS_LOW_POWER);
-    if (is_high_power != is_high_power_mode) {
+    if (is_high_power != get_is_high_power_mode()) {
         change_audio_config(active_freq, is_high_power);
     }
 
     gpio_put(ONBOARD_LED_PIN, is_high_power);
 
     // 再生停止時にアップサンプリングフラグとバッファをクリアする
-    uint32_t now_playing_new = now_playing;
+    uint32_t now_playing_new = atomic_load_explicit(&now_playing, memory_order_relaxed);
     if ((now_playing_new == now_playing_old) && (!is_cleared_buffer)) {
         pause_core1_and_clear_audio();
         core1_resume();
@@ -191,7 +193,7 @@ int main(void) {
     initialize_ringbuffer(SIZE_UPSAMPLE_CORE0, false, &buffer_upsr_data_Rch_0); // Core1転送用
 
     // オーディオステータス初期化
-    audio_state.freq = AUDIO_INITIAL_FREQ;
+    atomic_store_explicit(&audio_state.freq, AUDIO_INITIAL_FREQ, memory_order_relaxed);
     audio_state.bit_depth = UINT32_C(16);
     audio_state.mute = false;
 
@@ -254,13 +256,13 @@ int main(void) {
         // no packets for IDLE_DOWN_DELAY_US, no buffered data, output quiesced,
         // no ESS I2C traffic.
 #if ENABLE_IDLE_DOWN_CLOCK
-        if (idle_clock_down || is_high_power_mode) {
+        if (idle_clock_down || get_is_high_power_mode()) {
             bool work_pending = (get_size_using(&buffer_ep_Lch) > INT32_C(0))
                                 || (get_size_using(&buffer_ep_Rch) > INT32_C(0))
                                 || (get_size_using(&buffer_upsr_data_Lch_0) > INT32_C(0))
-                                || enable_output;
+                                || atomic_load_explicit(&enable_output, memory_order_relaxed);
             bool audio_recent = ((int64_t)(time_us_64() - last_audio_time_us) < IDLE_DOWN_DELAY_US);
-            bool want_down = is_high_power_mode && !work_pending && !audio_recent;
+            bool want_down = get_is_high_power_mode() && !work_pending && !audio_recent;
 #if USE_ESS_DAC
             if (i2c_dma_is_busy() || (i2c_ringbuf_get_size_using(&i2c_ringbuffer0) > INT64_C(0))) {
                 want_down = false;
@@ -323,8 +325,9 @@ int main(void) {
         // Track the last time audio data actually arrived (now_playing is
         // bumped by the USB audio packet handler).
         static uint32_t now_playing_seen = UINT32_C(0);
-        if (now_playing != now_playing_seen) {
-            now_playing_seen = now_playing;
+        uint32_t now_playing_new = atomic_load_explicit(&now_playing, memory_order_relaxed);
+        if (now_playing_new != now_playing_seen) {
+            now_playing_seen = now_playing_new;
             last_audio_time_us = time_us_64();
         }
 

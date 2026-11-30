@@ -177,7 +177,7 @@ uint32_t upsampling_core1_get_block_len(void) {
     }
 #endif
     const FFT_FIR_PROFILE *profile =
-        fft_fir_core1_select_profile(freq_in, ratio, is_high_power_mode);
+        fft_fir_core1_select_profile(freq_in, ratio, get_is_high_power_mode());
     if (profile == NULL) {
         return UINT32_C(0);
     }
@@ -225,13 +225,13 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
     }
 
     uint16_t stage1_ratio = UINT16_C(0);
-    if (ratio == UINT16_C(8) && !is_high_power_mode) {
+    if (ratio == UINT16_C(8) && !get_is_high_power_mode()) {
         stage1_ratio = UINT16_C(4);
     }
 
     if (stage1_ratio > UINT16_C(0)) {
         const FFT_FIR_PROFILE *profile_stage1 =
-            fft_fir_core0_select_profile(active_freq, stage1_ratio, is_high_power_mode);
+            fft_fir_core0_select_profile(active_freq, stage1_ratio, get_is_high_power_mode());
         if (profile_stage1 == NULL) {
             goto single_stage;
         }
@@ -308,7 +308,7 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
     }
 
 single_stage:
-    profile = fft_fir_core0_select_profile(active_freq, ratio, is_high_power_mode);
+    profile = fft_fir_core0_select_profile(active_freq, ratio, get_is_high_power_mode());
     if (profile == NULL) {
         return;
     }
@@ -368,28 +368,28 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
         const CORE1_POLY_PROFILE *profile = NULL;
         switch (freq_in) {
             case UINT32_C(88200):
-                profile = is_high_power_mode ? &core1_poly_in88200_to_176400_u2_hp
-                                             : &core1_poly_in88200_to_176400_u2_lp;
+                profile = get_is_high_power_mode() ? &core1_poly_in88200_to_176400_u2_hp
+                                                   : &core1_poly_in88200_to_176400_u2_lp;
                 break;
             case UINT32_C(96000):
-                profile = is_high_power_mode ? &core1_poly_in96000_to_192000_u2_hp
-                                             : &core1_poly_in96000_to_192000_u2_lp;
+                profile = get_is_high_power_mode() ? &core1_poly_in96000_to_192000_u2_hp
+                                                   : &core1_poly_in96000_to_192000_u2_lp;
                 break;
             case UINT32_C(176400):
-                profile = is_high_power_mode ? &core1_poly_in176400_to_352800_u2_hp
-                                             : &core1_poly_in176400_to_352800_u2_lp;
+                profile = get_is_high_power_mode() ? &core1_poly_in176400_to_352800_u2_hp
+                                                   : &core1_poly_in176400_to_352800_u2_lp;
                 break;
             case UINT32_C(192000):
-                profile = is_high_power_mode ? &core1_poly_in192000_to_384000_u2_hp
-                                             : &core1_poly_in192000_to_384000_u2_lp;
+                profile = get_is_high_power_mode() ? &core1_poly_in192000_to_384000_u2_hp
+                                                   : &core1_poly_in192000_to_384000_u2_lp;
                 break;
             case UINT32_C(352800):
-                profile = is_high_power_mode ? &core1_poly_in352800_to_705600_u2_hp
-                                             : &core1_poly_in352800_to_705600_u2_lp;
+                profile = get_is_high_power_mode() ? &core1_poly_in352800_to_705600_u2_hp
+                                                   : &core1_poly_in352800_to_705600_u2_lp;
                 break;
             case UINT32_C(384000):
-                profile = is_high_power_mode ? &core1_poly_in384000_to_768000_u2_hp
-                                             : &core1_poly_in384000_to_768000_u2_lp;
+                profile = get_is_high_power_mode() ? &core1_poly_in384000_to_768000_u2_hp
+                                                   : &core1_poly_in384000_to_768000_u2_lp;
                 break;
             default:
                 break;
@@ -446,7 +446,7 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
     }
 #endif
     const FFT_FIR_PROFILE *profile =
-        fft_fir_core1_select_profile(freq_in, ratio, is_high_power_mode);
+        fft_fir_core1_select_profile(freq_in, ratio, get_is_high_power_mode());
     if (profile == NULL) {
         goto fallback_iir;
     }

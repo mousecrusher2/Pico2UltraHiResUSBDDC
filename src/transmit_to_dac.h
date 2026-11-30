@@ -8,9 +8,9 @@
 #ifndef TRANSMIT_TO_DAC_H_
 #define TRANSMIT_TO_DAC_H_
 
+#include <stdatomic.h>
 #include <stdbool.h>
-
-#include <pico/types.h>
+#include <stdint.h>
 
 // 以下の関数は、Core1からだけ呼ぶ
 void init_i2s_interface(void);
@@ -20,10 +20,11 @@ void stop_output(void);
 
 // Low-power idle support: shared output-running flag + quiesced predicate.
 // enable_output is written by Core1 (dma_tx_start) and read by Core0 (depop timing).
-extern volatile bool enable_output;
+extern atomic_bool enable_output;
 
-// 出力開始時間
-extern volatile absolute_time_t time_start_output;
+// 出力開始時間 enable_outputがtrueになる前に書き込まれる
+// 64bitのアトミック変数はロックフリーではないので、32bitで持つ
+extern _Atomic uint32_t time_start_output_us;
 
 // Returns true when output is fully stopped (no frame enabled and no DMA in flight).
 // Used by Core1 to decide it is safe to enter WFI.

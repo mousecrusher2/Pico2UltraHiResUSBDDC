@@ -94,7 +94,7 @@ void renew_clock_idle_down(bool enter) {
         }
     } else {
         // Restore: use the real power mode (HP path: vreg first, then clock).
-        renew_clock(is_high_power_mode);
+        renew_clock(get_is_high_power_mode());
     }
 }
 

@@ -8,6 +8,7 @@
 #include "usb_device_control.h"
 
 #include <assert.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -370,6 +371,7 @@ static uint32_t buffer_length_limiter(uint32_t freq, uint32_t length) {
 // USB EPバッファ取得処理
 // epはUSBコントローラと共有するDPRAMなので、volatileで読み書きする
 static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
+    uint32_t freq,
     uint32_t bit_depth,
     const volatile void *ep,
     uint32_t in_length,
@@ -385,7 +387,7 @@ static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
     switch (bit_depth) {
         case UINT32_C(32):
             length = in_length / UINT32_C(4); // (4byte(32bit) /ch)
-            length = buffer_length_limiter(audio_state.freq, length);
+            length = buffer_length_limiter(freq, length);
             sample_num = length;
             while (sample_num--) {
                 uint32_t data0 = u16_ep[0];
@@ -401,7 +403,7 @@ static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
 
         case UINT32_C(24):
             length = in_length / UINT32_C(3); // (3byte(24bit) /ch)
-            length = buffer_length_limiter(audio_state.freq, length);
+            length = buffer_length_limiter(freq, length);
             sample_num = length;
             while (sample_num--) {
                 uint32_t data0 = u16_ep[0];
@@ -419,7 +421,7 @@ static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
         case UINT32_C(16):
         default:
             length = in_length / UINT32_C(2); // (2byte(16bit) /ch)
-            length = buffer_length_limiter(audio_state.freq, length);
+            length = buffer_length_limiter(freq, length);
             sample_num = length;
             while (sample_num--) {
                 uint32_t data0 = u16_ep[0];
@@ -441,12 +443,13 @@ static void as_sync_packet(struct usb_endpoint *ep) {
     buffer->data_len = UINT16_C(3);
 
     // Feedbackパラメータ計算 アップサンプリングバッファの使用率でFBをかけている
-    float ratio = get_ratio_upsampling_core0(audio_state.freq);
+    uint32_t freq = atomic_load_explicit(&audio_state.freq, memory_order_relaxed);
+    float ratio = get_ratio_upsampling_core0(freq);
     int32_t level_diff = SIZE_BUFFER_FB_THRESHOLD - get_size_using(&buffer_upsr_data_Lch_0);
     float deviation = (float)level_diff / ratio;
     int32_t adjust_value = saturation_i32((int32_t)deviation, FB_ADJ_LIMIT, -FB_ADJ_LIMIT);
 
-    uint32_t feedback_fs = audio_state.freq + (uint32_t)adjust_value;
+    uint32_t feedback_fs = freq + (uint32_t)adjust_value;
     uint32_t feedback = (feedback_fs << UINT32_C(14)) / UINT32_C(1000);
 
     volatile uint8_t *data = buffer->data;
@@ -488,7 +491,10 @@ static bool do_get_current(const volatile struct usb_setup_packet *setup) {
     } else if ((setup->bmRequestType & USB_REQ_TYPE_RECIPIENT_MASK)
                == USB_REQ_TYPE_RECIPIENT_ENDPOINT) {
         if ((setup->wValue >> UINT16_C(8)) == ENDPOINT_FREQ_CONTROL) {
-            usb_start_tiny_control_in_transfer(audio_state.freq, UINT32_C(3));
+            usb_start_tiny_control_in_transfer(
+                atomic_load_explicit(&audio_state.freq, memory_order_relaxed),
+                UINT32_C(3)
+            );
             return true;
         }
     }
@@ -589,9 +595,9 @@ static void audio_cmd_packet(struct usb_endpoint *ep) {
                 uint32_t new_freq = data[0] | ((uint32_t)data[1] << UINT32_C(8))
                                     | ((uint32_t)data[2] << UINT32_C(16));
                 // 0などの周波数を受け入れると、PIOの分周率の計算が未定義動作になる
-                if (is_supported_freq(new_freq) && audio_state.freq != new_freq) {
+                if (is_supported_freq(new_freq)) {
                     // バッファとクロックは、Core0のメインループが切り替える
-                    audio_state.freq = new_freq;
+                    atomic_store_explicit(&audio_state.freq, new_freq, memory_order_relaxed);
                 }
             }
         }
@@ -719,6 +725,9 @@ void usb_sound_card_init(void) {
     audio_set_volume(DEFAULT_VOLUME);
     //_audio_reconfigure();
     //    device->on_configure = _on_configure;
+
+    // USBの割り込みが使うデータの初期化を、割り込みを有効にする前に完了させる
+    atomic_signal_fence(memory_order_seq_cst);
     usb_device_start();
 }
 
@@ -738,41 +747,43 @@ static void as_audio_packet(struct usb_endpoint *ep) {
     static float fft_gain_ratio = 1.0F;
 
     // usb epデータコピー
-    length = usb_ep_data_acquire(audio_state.bit_depth, usb_buffer->data, length, ep_Lch, ep_Rch);
+    uint32_t freq = atomic_load_explicit(&audio_state.freq, memory_order_relaxed);
+    length =
+        usb_ep_data_acquire(freq, audio_state.bit_depth, usb_buffer->data, length, ep_Lch, ep_Rch);
 
-    now_playing++; // この処理が来ているかどうかを確認するための変数
+    // この処理が来ているかどうかを確認するための変数
+    atomic_fetch_add_explicit(&now_playing, UINT32_C(1), memory_order_relaxed);
 
-    bool power_mode = is_high_power_mode;
-    uint16_t ratio = get_ratio_upsampling_core0(audio_state.freq);
+    bool power_mode = get_is_high_power_mode();
+    uint16_t ratio = get_ratio_upsampling_core0(freq);
     uint16_t ratio_core1 = get_ratio_upsampling_core1();
-    if (audio_state.freq != last_freq || ratio != last_ratio || ratio_core1 != last_ratio_core1
+    if (freq != last_freq || ratio != last_ratio || ratio_core1 != last_ratio_core1
         || power_mode != last_power) {
         float gain_core0 = 1.0F;
         if (ratio == UINT16_C(8) && !power_mode) {
             const FFT_FIR_PROFILE *profile_stage1 =
-                fft_fir_core0_select_profile(audio_state.freq, UINT16_C(4), power_mode);
+                fft_fir_core0_select_profile(freq, UINT16_C(4), power_mode);
             if (profile_stage1) {
                 gain_core0 = profile_stage1->gain_ratio;
             } else {
                 const FFT_FIR_PROFILE *profile =
-                    fft_fir_core0_select_profile(audio_state.freq, ratio, power_mode);
+                    fft_fir_core0_select_profile(freq, ratio, power_mode);
                 gain_core0 = profile ? profile->gain_ratio : 1.0F;
             }
         } else {
-            const FFT_FIR_PROFILE *profile =
-                fft_fir_core0_select_profile(audio_state.freq, ratio, power_mode);
+            const FFT_FIR_PROFILE *profile = fft_fir_core0_select_profile(freq, ratio, power_mode);
             gain_core0 = profile ? profile->gain_ratio : 1.0F;
         }
 
         float gain_core1 = 1.0F;
         if (ratio_core1 > UINT16_C(1)) {
-            uint32_t freq_in = audio_state.freq * get_ratio_upsampling_core0(audio_state.freq);
+            uint32_t freq_in = freq * get_ratio_upsampling_core0(freq);
             const FFT_FIR_PROFILE *profile =
                 fft_fir_core0_select_profile(freq_in, ratio_core1, power_mode);
             gain_core1 = profile ? profile->gain_ratio : 1.0F;
         }
         fft_gain_ratio = gain_core0 * gain_core1;
-        last_freq = audio_state.freq;
+        last_freq = freq;
         last_ratio = ratio;
         last_ratio_core1 = ratio_core1;
         last_power = power_mode;
