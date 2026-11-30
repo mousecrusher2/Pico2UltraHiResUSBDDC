@@ -119,6 +119,7 @@ set_property(SOURCE ${OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
         -Werror
         -Wpedantic
         -Walloca
+        -Wcast-qual
         -Wdate-time
         -Wdouble-promotion
         -Wduplicated-cond

@@ -61,6 +61,12 @@ static DMA_TX_STRUCTURE dma_tx;
 volatile bool enable_output = false;
 volatile absolute_time_t time_start_output;
 
+static inline void clear_dma_ch_state(void) {
+    for (int i = 0; i < DMA_TX_CHAIN_CHANNELS; i++) {
+        dma_ch_state[i] = DMA_CH_STATE_IDLE;
+    }
+}
+
 static inline uint32_t dma_tx_active_count(void) {
     uint32_t count = 0;
     for (int i = 0; i < DMA_TX_CHAIN_CHANNELS; i++) {
@@ -200,7 +206,7 @@ void init_i2s_interface(void) {
     channel_config_set_chain_to(&c_dma[1], dma_ch[0]);
 
     memset((void *)&dma_tx, 0, sizeof(DMA_TX_STRUCTURE));
-    memset((void *)dma_ch_state, 0, sizeof(dma_ch_state));
+    clear_dma_ch_state();
 
     dma_channel_set_irq0_enabled(dma_ch[0], false);
     dma_channel_set_irq0_enabled(dma_ch[1], false);
@@ -380,5 +386,5 @@ void dma_stop_and_clear(void) {
     for (int i = 0; i < DEPTH_DMA_TX_BUFFER; i++) {
         dma_tx.data[i].tx_size = 0;
     }
-    memset((void *)dma_ch_state, 0, sizeof(dma_ch_state));
+    clear_dma_ch_state();
 }
