@@ -79,7 +79,7 @@ void i2c_write_dma(i2c_inst_t *i2c, uint8_t addr_7bit, const uint8_t *data, size
     }
 
     // コマンドデータを作成
-    for (int byte_ctr = 0; byte_ctr < (int)len; byte_ctr++)
+    for (size_t byte_ctr = 0; byte_ctr < len; byte_ctr++)
     {
         bool first = (byte_ctr == 0);
         bool last = (byte_ctr == len - 1);

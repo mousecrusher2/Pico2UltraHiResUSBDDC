@@ -104,7 +104,7 @@ target_compile_definitions(Pico2UltraHiResUSBDDC PRIVATE
         PICO_USBDEV_ENABLE_DEBUG_TRACE
 )
 
-target_compile_options(Pico2UltraHiResUSBDDC PRIVATE -Wall)
+target_compile_options(Pico2UltraHiResUSBDDC PRIVATE -Wall -Wextra)
 
 target_link_libraries(Pico2UltraHiResUSBDDC PRIVATE
         pico_stdlib

@@ -103,7 +103,7 @@ static void core0_timer_set_period(uint32_t period_us)
 }
 
 // アップサンプリング処理のタイミングをセットする
-bool __not_in_flash_func(core0_timer_callback)(struct repeating_timer *t)
+bool __not_in_flash_func(core0_timer_callback)(__unused struct repeating_timer *t)
 {
 	// ES9038Q2Mの周波数切り替え時のノイズ対策
 	if (USE_ESS_DAC && KIND_ESS_DAC == ES9038Q2M && get_ess_dac_mute())

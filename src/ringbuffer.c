@@ -60,7 +60,7 @@ extern int16_t __not_in_flash_func(ringbuf_write_spinlock)(int32_t input, RINGBU
 {
     volatile uint32_t owner; // for spinlock
 
-    if (ringbuffer->size_using == ringbuffer->size_buffer)
+    if (ringbuffer->size_using == (int32_t)ringbuffer->size_buffer)
     {
         return -1; // buffer is full
     }
@@ -77,7 +77,7 @@ extern int16_t __not_in_flash_func(ringbuf_write_spinlock)(int32_t input, RINGBU
 
 extern int16_t __not_in_flash_func(ringbuf_write_no_spinlock)(int32_t input, RINGBUFFER *ringbuffer)
 {
-    if (ringbuffer->size_using == ringbuffer->size_buffer)
+    if (ringbuffer->size_using == (int32_t)ringbuffer->size_buffer)
     {
         return -1; // buffer is full
     }
@@ -129,7 +129,7 @@ extern int64_t __not_in_flash_func(ringbuf_read_array_spinlock)(int32_t *output,
 {
     volatile uint32_t owner; // for spinlock
 
-    if (ringbuffer->size_using == 0 || ringbuffer->size_using < size)
+    if (ringbuffer->size_using == 0 || ringbuffer->size_using < (int32_t)size)
     {
         return -1; // buffer is empty, or now buffer usage is not bigger than requested size
     }
@@ -143,7 +143,7 @@ extern int64_t __not_in_flash_func(ringbuf_read_array_spinlock)(int32_t *output,
     if (rx2_size > 0)
         memcpy(output + rx1_size, ringbuffer->buffer, sizeof(int32_t) * rx2_size);
 
-    int32_t inner_read_point = ringbuffer->read_point + size;
+    uint32_t inner_read_point = ringbuffer->read_point + size;
     if (inner_read_point > ringbuffer->size_buffer)
         inner_read_point -= ringbuffer->size_buffer;
     ringbuffer->read_point = inner_read_point;
@@ -156,7 +156,7 @@ extern int64_t __not_in_flash_func(ringbuf_read_array_spinlock)(int32_t *output,
 
 extern int64_t __not_in_flash_func(ringbuf_read_array_no_spinlock)(int32_t *output, uint32_t size, RINGBUFFER *ringbuffer)
 {
-    if (ringbuffer->size_using == 0 || ringbuffer->size_using < size)
+    if (ringbuffer->size_using == 0 || ringbuffer->size_using < (int32_t)size)
     {
         return -1; // buffer is empty, or now buffer usage is not bigger than requested size
     }
@@ -168,7 +168,7 @@ extern int64_t __not_in_flash_func(ringbuf_read_array_no_spinlock)(int32_t *outp
     if (rx2_size > 0)
         memcpy(output + rx1_size, ringbuffer->buffer, sizeof(int32_t) * rx2_size);
 
-    int32_t inner_read_point = ringbuffer->read_point + size;
+    uint32_t inner_read_point = ringbuffer->read_point + size;
     if (inner_read_point > ringbuffer->size_buffer)
         inner_read_point -= ringbuffer->size_buffer;
     ringbuffer->read_point = inner_read_point;
@@ -183,7 +183,7 @@ extern int64_t __not_in_flash_func(ringbuf_write_array_spinlock)(int32_t *input,
     volatile uint32_t owner; // for spinlock
     volatile int64_t remain_size = ringbuffer->size_buffer - ringbuffer->size_using;
 
-    if (ringbuffer->size_using == ringbuffer->size_buffer || remain_size < size)
+    if (ringbuffer->size_using == (int32_t)ringbuffer->size_buffer || remain_size < size)
         return -1; // buffer is full
 
     if (size <= 0)
@@ -198,7 +198,7 @@ extern int64_t __not_in_flash_func(ringbuf_write_array_spinlock)(int32_t *input,
     if (tx2_size > 0)
         memcpy(ringbuffer->buffer, input + tx1_size, sizeof(int32_t) * tx2_size);
 
-    int32_t inner_write_point = ringbuffer->write_point + size;
+    uint32_t inner_write_point = ringbuffer->write_point + size;
     if (inner_write_point > ringbuffer->size_buffer)
         inner_write_point -= ringbuffer->size_buffer;
     ringbuffer->write_point = inner_write_point;
@@ -213,7 +213,7 @@ extern int64_t __not_in_flash_func(ringbuf_write_array_no_spinlock)(int32_t *inp
 {
     volatile int64_t remain_size = ringbuffer->size_buffer - ringbuffer->size_using;
 
-    if (ringbuffer->size_using == ringbuffer->size_buffer || remain_size < size)
+    if (ringbuffer->size_using == (int32_t)ringbuffer->size_buffer || remain_size < size)
     {
         return -1; // buffer is full
     }
@@ -225,7 +225,7 @@ extern int64_t __not_in_flash_func(ringbuf_write_array_no_spinlock)(int32_t *inp
     if (tx2_size > 0)
         memcpy(ringbuffer->buffer, input + tx1_size, sizeof(int32_t) * tx2_size);
 
-    int32_t inner_write_point = ringbuffer->write_point + size;
+    uint32_t inner_write_point = ringbuffer->write_point + size;
     if (inner_write_point > ringbuffer->size_buffer)
         inner_write_point -= ringbuffer->size_buffer;
     ringbuffer->write_point = inner_write_point;

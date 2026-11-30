@@ -130,7 +130,7 @@ void usb_stream_noop_on_packet_complete(__unused struct usb_stream_transfer *tra
 
 }
 
-bool usb_stream_noop_on_chunk(uint32_t size, __unused struct usb_stream_transfer *transfer) {
+bool usb_stream_noop_on_chunk(__unused uint32_t size, __unused struct usb_stream_transfer *transfer) {
     return false;
 }
 

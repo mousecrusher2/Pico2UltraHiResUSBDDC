@@ -640,7 +640,7 @@ static int _usb_prepare_string_descriptor(uint8_t *buf, __unused uint buf_len, c
     int len = 2;
     uint8_t c;
     while (0 != (c = *str++)) {
-        assert(len < buf_len);
+        assert((uint) len < buf_len);
         *(uint16_t *) (buf + len) = c;
         len += 2;
     }
@@ -691,7 +691,7 @@ static int _usb_handle_get_descriptor(uint8_t *buf, uint buf_len, struct usb_set
         }
     }
     if (src && len > 0) {
-        assert(len <= buf_len);
+        assert((uint) len <= buf_len);
         memcpy(buf, src, len);
     }
     return len;
@@ -746,7 +746,7 @@ static void _usb_default_handle_device_setup_request(struct usb_setup_packet *se
                 }
             }
             if (len >= 0) {
-                assert(len < buf_len); // a bit late
+                assert((uint) len < buf_len); // a bit late
                 in_packet->data_len = MIN(len, setup->wLength);
                 return usb_start_single_buffer_control_in_transfer();
             }
@@ -1048,7 +1048,7 @@ void __isr __used isr_usbctrl(void) {
 void usb_dump_trace(void)
 {
     usb_debug("\n");
-    for (int i = 0; i < trace_i; i++) {
+    for (uint32_t i = 0; i < trace_i; i++) {
         uint16_t ctrl = (uint16_t)debug_trace[i][1];
         __unused uint8_t pid = (ctrl & USB_BUF_CTRL_DATA1_PID) ? 1 : 0;
         __unused int ep = -1, b = -1, d = -1;

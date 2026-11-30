@@ -592,7 +592,7 @@ static const struct usb_transfer_type _audio_cmd_transfer_type = {
 	.initial_packet_count = 1,
 };
 
-static bool as_set_alternate(struct usb_interface *interface, uint alt)
+static bool as_set_alternate(__unused struct usb_interface *interface, uint alt)
 {
 	assert(interface == &as_op_interface);
 	switch (alt)
