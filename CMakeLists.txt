@@ -139,6 +139,7 @@ set_property(SOURCE ${OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
         -Wundef
         -Wunused-macros
         -Wvla
+        -Wwrite-strings
         -Wzero-as-null-pointer-constant
 )
 

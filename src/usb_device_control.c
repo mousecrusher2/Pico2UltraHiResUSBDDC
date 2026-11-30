@@ -24,7 +24,7 @@
 #include "upsampling.h"
 
 // todo make descriptor strings should probably belong to the configs
-static char *descriptor_strings[] = {MFG_NAME, DEVICE_NAME, WEBSITE_ADDR};
+static const char *const descriptor_strings[] = {MFG_NAME, DEVICE_NAME, WEBSITE_ADDR};
 
 // todo fix these
 // VENDOR_ID
