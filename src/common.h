@@ -8,6 +8,7 @@
 #ifndef COMMON_H_
 #define COMMON_H_
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -246,6 +247,12 @@ static inline float saturation_f32(float in, float max, float min) {
     return in;
 }
 
+// float型をint32_t型に変換する int32_tで表せない値の変換は未定義動作なので、先に飽和させる
+static inline int32_t float_to_int32(float in) {
+    // 2147483520.0Fは、int32_tで表せる最大のfloat
+    return (int32_t)fmaxf(fminf(in, 2147483520.0F), -2147483648.0F);
+}
+
 // int32_t型をfloat型にまとめてキャスト
 static inline void int32_to_float_array(const int32_t *input, float *output, uint32_t length) {
     for (uint32_t i = UINT32_C(0); i < length; i++) {
@@ -256,7 +263,7 @@ static inline void int32_to_float_array(const int32_t *input, float *output, uin
 // float型をint32_t型にまとめてキャスト
 static inline void float_to_int32_array(const float *input, int32_t *output, uint32_t length) {
     for (uint32_t i = UINT32_C(0); i < length; i++) {
-        output[i] = (int32_t)input[i];
+        output[i] = float_to_int32(input[i]);
     }
 }
 
