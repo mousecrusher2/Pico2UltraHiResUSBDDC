@@ -7,259 +7,83 @@
 
 #include "ringbuffer.h"
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 
-#include <hardware/sync.h>
 #include <pico.h>
 
-int16_t initialize_ringbuffer(uint32_t size, bool no_spinlock, RINGBUFFER *ringbuffer) {
-    ringbuffer->no_spinlock = no_spinlock;
-    if (!no_spinlock) {
-        ringbuffer->spinlock_num = (uint32_t)spin_lock_claim_unused(true);
-        spin_lock_init(ringbuffer->spinlock_num);
-    }
+int32_t __not_in_flash_func(get_size_using)(const RINGBUFFER *ringbuffer) {
+    // read_countを先に読むので、write_countを追い越していることはない
+    uint32_t read_count = atomic_load_explicit(&ringbuffer->read_count, memory_order_acquire);
+    uint32_t write_count = atomic_load_explicit(&ringbuffer->write_count, memory_order_acquire);
+    return (int32_t)(write_count - read_count);
+}
 
-    ringbuffer->size_buffer = size;
-    ringbuffer->write_point = UINT32_C(0);
-    ringbuffer->read_point = UINT32_C(0);
-    ringbuffer->size_using = INT32_C(0);
-    ringbuffer->buffer = (int32_t *)malloc(sizeof(int32_t) * size);
-    return INT16_C(0);
+int32_t __not_in_flash_func(get_size_remain)(const RINGBUFFER *ringbuffer) {
+    return (int32_t)ringbuffer->size_buffer - get_size_using(ringbuffer);
 }
 
 void clear_ringbuffer(RINGBUFFER *ringbuffer) {
-    ringbuffer->write_point = UINT32_C(0);
-    ringbuffer->read_point = UINT32_C(0);
-    ringbuffer->size_using = INT32_C(0);
+    uint32_t write_count = atomic_load_explicit(&ringbuffer->write_count, memory_order_acquire);
+    atomic_store_explicit(&ringbuffer->read_count, write_count, memory_order_release);
 }
 
-bool __not_in_flash_func(ringbuffer_is_full)(RINGBUFFER *ringbuffer) {
-    return ringbuffer->write_point - ringbuffer->read_point >= ringbuffer->size_buffer;
-}
-
-int32_t __not_in_flash_func(get_size_using)(RINGBUFFER *ringbuffer) {
-    return ringbuffer->size_using;
-}
-
-int32_t __not_in_flash_func(get_size_remain)(RINGBUFFER *ringbuffer) {
-    return (int32_t)ringbuffer->size_buffer - ringbuffer->size_using;
-}
-
-uint32_t __not_in_flash_func(get_read_point)(RINGBUFFER *ringbuffer) {
-    return ringbuffer->read_point;
-}
-
-uint32_t __not_in_flash_func(get_write_point)(RINGBUFFER *ringbuffer) {
-    return ringbuffer->write_point;
-}
-
-int16_t __not_in_flash_func(ringbuf_write_spinlock)(int32_t input, RINGBUFFER *ringbuffer) {
-    volatile uint32_t owner; // for spinlock
-
-    if (ringbuffer->size_using == (int32_t)ringbuffer->size_buffer) {
-        return -INT16_C(1); // buffer is full
-    }
-
-    *(ringbuffer->buffer + ringbuffer->write_point) = input;
-    spin_lock_t *spinlock = spin_lock_instance(ringbuffer->spinlock_num);
-    owner = spin_lock_blocking(spinlock);
-    ringbuffer->write_point++;
-    if (ringbuffer->write_point >= ringbuffer->size_buffer) {
-        ringbuffer->write_point = UINT32_C(0);
-    }
-    ringbuffer->size_using++;
-    spin_unlock(spinlock, owner);
-    return INT16_C(1);
-}
-
-int16_t __not_in_flash_func(ringbuf_write_no_spinlock)(int32_t input, RINGBUFFER *ringbuffer) {
-    if (ringbuffer->size_using == (int32_t)ringbuffer->size_buffer) {
-        return -INT16_C(1); // buffer is full
-    }
-
-    *(ringbuffer->buffer + ringbuffer->write_point) = input;
-    ringbuffer->write_point++;
-    if (ringbuffer->write_point >= ringbuffer->size_buffer) {
-        ringbuffer->write_point = UINT32_C(0);
-    }
-    ringbuffer->size_using++;
-    return INT16_C(1);
-}
-
-int16_t __not_in_flash_func(ringbuf_read_spinlock)(int32_t *output, RINGBUFFER *ringbuffer) {
-    volatile uint32_t owner; // for spinlock
-    if (ringbuffer->size_using == INT32_C(0)) {
-        return -INT16_C(1); // buffer is empty
-    }
-
-    *output = *(ringbuffer->buffer + ringbuffer->read_point);
-
-    spin_lock_t *spinlock = spin_lock_instance(ringbuffer->spinlock_num);
-    owner = spin_lock_blocking(spinlock);
-    ringbuffer->read_point++;
-    if (ringbuffer->read_point >= ringbuffer->size_buffer) {
-        ringbuffer->read_point = UINT32_C(0);
-    }
-    ringbuffer->size_using--;
-    spin_unlock(spinlock, owner);
-    return INT16_C(1);
-}
-
-int16_t __not_in_flash_func(ringbuf_read_no_spinlock)(int32_t *output, RINGBUFFER *ringbuffer) {
-    if (ringbuffer->size_using == INT32_C(0)) {
-        return -INT16_C(1); // buffer is empty
-    }
-
-    *output = *(ringbuffer->buffer + ringbuffer->read_point);
-
-    ringbuffer->read_point++;
-    if (ringbuffer->read_point >= ringbuffer->size_buffer) {
-        ringbuffer->read_point = UINT32_C(0);
-    }
-    ringbuffer->size_using--;
-    return INT16_C(1);
-}
-
-int64_t __not_in_flash_func(ringbuf_read_array_spinlock)(
-    int32_t *output,
+bool __not_in_flash_func(ringbuf_read_array)(
+    float *output_L,
+    float *output_R,
     uint32_t size,
     RINGBUFFER *ringbuffer
 ) {
-    volatile uint32_t owner; // for spinlock
-
-    if (ringbuffer->size_using == INT32_C(0) || ringbuffer->size_using < (int32_t)size) {
-        // buffer is empty, or now buffer usage is not bigger than requested size
-        return -INT64_C(1);
+    uint32_t read_count = atomic_load_explicit(&ringbuffer->read_count, memory_order_relaxed);
+    uint32_t write_count = atomic_load_explicit(&ringbuffer->write_count, memory_order_acquire);
+    if (write_count - read_count < size) {
+        return false;
     }
 
-    spin_lock_t *spinlock = spin_lock_instance(ringbuffer->spinlock_num);
-    owner = spin_lock_blocking(spinlock);
+    uint32_t read_point = read_count & (ringbuffer->size_buffer - UINT32_C(1));
+    uint32_t size_to_end = ringbuffer->size_buffer - read_point;
+    uint32_t size1 = size < size_to_end ? size : size_to_end;
+    uint32_t size2 = size - size1;
 
-    uint32_t rx1_size = ((ringbuffer->read_point + size) > ringbuffer->size_buffer)
-                            ? ringbuffer->size_buffer - ringbuffer->read_point
-                            : size;
-    uint32_t rx2_size = size - rx1_size;
-
-    memcpy(output, ringbuffer->buffer + ringbuffer->read_point, sizeof(int32_t) * rx1_size);
-    if (rx2_size > UINT32_C(0)) {
-        memcpy(output + rx1_size, ringbuffer->buffer, sizeof(int32_t) * rx2_size);
+    memcpy(output_L, ringbuffer->buffer_L + read_point, sizeof(float) * size1);
+    memcpy(output_R, ringbuffer->buffer_R + read_point, sizeof(float) * size1);
+    if (size2 > UINT32_C(0)) {
+        memcpy(output_L + size1, ringbuffer->buffer_L, sizeof(float) * size2);
+        memcpy(output_R + size1, ringbuffer->buffer_R, sizeof(float) * size2);
     }
 
-    uint32_t inner_read_point = ringbuffer->read_point + size;
-    if (inner_read_point > ringbuffer->size_buffer) {
-        inner_read_point -= ringbuffer->size_buffer;
-    }
-    ringbuffer->read_point = inner_read_point;
-
-    ringbuffer->size_using -= (int32_t)size;
-
-    spin_unlock(spinlock, owner);
-    return size;
+    // 読み出しが終わってから、書き込み側に領域を渡す
+    atomic_store_explicit(&ringbuffer->read_count, read_count + size, memory_order_release);
+    return true;
 }
 
-int64_t __not_in_flash_func(ringbuf_read_array_no_spinlock)(
-    int32_t *output,
+bool __not_in_flash_func(ringbuf_write_array)(
+    const float *input_L,
+    const float *input_R,
     uint32_t size,
     RINGBUFFER *ringbuffer
 ) {
-    if (ringbuffer->size_using == INT32_C(0) || ringbuffer->size_using < (int32_t)size) {
-        // buffer is empty, or now buffer usage is not bigger than requested size
-        return -INT64_C(1);
+    uint32_t write_count = atomic_load_explicit(&ringbuffer->write_count, memory_order_relaxed);
+    uint32_t read_count = atomic_load_explicit(&ringbuffer->read_count, memory_order_acquire);
+    if (ringbuffer->size_buffer - (write_count - read_count) < size) {
+        return false;
     }
 
-    uint32_t rx1_size = ((ringbuffer->read_point + size) > ringbuffer->size_buffer)
-                            ? ringbuffer->size_buffer - ringbuffer->read_point
-                            : size;
-    uint32_t rx2_size = size - rx1_size;
+    uint32_t write_point = write_count & (ringbuffer->size_buffer - UINT32_C(1));
+    uint32_t size_to_end = ringbuffer->size_buffer - write_point;
+    uint32_t size1 = size < size_to_end ? size : size_to_end;
+    uint32_t size2 = size - size1;
 
-    memcpy(output, ringbuffer->buffer + ringbuffer->read_point, sizeof(int32_t) * rx1_size);
-    if (rx2_size > UINT32_C(0)) {
-        memcpy(output + rx1_size, ringbuffer->buffer, sizeof(int32_t) * rx2_size);
+    memcpy(ringbuffer->buffer_L + write_point, input_L, sizeof(float) * size1);
+    memcpy(ringbuffer->buffer_R + write_point, input_R, sizeof(float) * size1);
+    if (size2 > UINT32_C(0)) {
+        memcpy(ringbuffer->buffer_L, input_L + size1, sizeof(float) * size2);
+        memcpy(ringbuffer->buffer_R, input_R + size1, sizeof(float) * size2);
     }
 
-    uint32_t inner_read_point = ringbuffer->read_point + size;
-    if (inner_read_point > ringbuffer->size_buffer) {
-        inner_read_point -= ringbuffer->size_buffer;
-    }
-    ringbuffer->read_point = inner_read_point;
-
-    ringbuffer->size_using -= (int32_t)size;
-
-    return size;
-}
-
-int64_t __not_in_flash_func(ringbuf_write_array_spinlock)(
-    int32_t *input,
-    uint32_t size,
-    RINGBUFFER *ringbuffer
-) {
-    volatile uint32_t owner; // for spinlock
-    volatile int64_t remain_size = (int32_t)ringbuffer->size_buffer - ringbuffer->size_using;
-
-    if (ringbuffer->size_using == (int32_t)ringbuffer->size_buffer || remain_size < size) {
-        return -INT64_C(1); // buffer is full
-    }
-
-    if (size <= UINT32_C(0)) {
-        return INT64_C(0);
-    }
-
-    spin_lock_t *spinlock = spin_lock_instance(ringbuffer->spinlock_num);
-    owner = spin_lock_blocking(spinlock);
-
-    uint32_t tx1_size = ((ringbuffer->write_point + size) > ringbuffer->size_buffer)
-                            ? ringbuffer->size_buffer - ringbuffer->write_point
-                            : size;
-    uint32_t tx2_size = size - tx1_size;
-
-    memcpy(ringbuffer->buffer + ringbuffer->write_point, input, sizeof(int32_t) * tx1_size);
-    if (tx2_size > UINT32_C(0)) {
-        memcpy(ringbuffer->buffer, input + tx1_size, sizeof(int32_t) * tx2_size);
-    }
-
-    uint32_t inner_write_point = ringbuffer->write_point + size;
-    if (inner_write_point > ringbuffer->size_buffer) {
-        inner_write_point -= ringbuffer->size_buffer;
-    }
-    ringbuffer->write_point = inner_write_point;
-
-    ringbuffer->size_using += (int32_t)size;
-
-    spin_unlock(spinlock, owner);
-    return size;
-}
-
-int64_t __not_in_flash_func(ringbuf_write_array_no_spinlock)(
-    int32_t *input,
-    uint32_t size,
-    RINGBUFFER *ringbuffer
-) {
-    volatile int64_t remain_size = (int32_t)ringbuffer->size_buffer - ringbuffer->size_using;
-
-    if (ringbuffer->size_using == (int32_t)ringbuffer->size_buffer || remain_size < size) {
-        return -INT64_C(1); // buffer is full
-    }
-
-    uint32_t tx1_size = ((ringbuffer->write_point + size) > ringbuffer->size_buffer)
-                            ? ringbuffer->size_buffer - ringbuffer->write_point
-                            : size;
-    uint32_t tx2_size = size - tx1_size;
-
-    memcpy(ringbuffer->buffer + ringbuffer->write_point, input, sizeof(int32_t) * tx1_size);
-    if (tx2_size > UINT32_C(0)) {
-        memcpy(ringbuffer->buffer, input + tx1_size, sizeof(int32_t) * tx2_size);
-    }
-
-    uint32_t inner_write_point = ringbuffer->write_point + size;
-    if (inner_write_point > ringbuffer->size_buffer) {
-        inner_write_point -= ringbuffer->size_buffer;
-    }
-    ringbuffer->write_point = inner_write_point;
-
-    ringbuffer->size_using += (int32_t)size;
-
-    return size;
+    // 書き込みが終わってから、読み出し側に領域を渡す
+    atomic_store_explicit(&ringbuffer->write_count, write_count + size, memory_order_release);
+    return true;
 }

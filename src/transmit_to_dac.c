@@ -267,7 +267,7 @@ static float upsr_core1_Lch[SIZE_DMA_TX_BUF / UINT32_C(2)];
 static float upsr_core1_Rch[SIZE_DMA_TX_BUF / UINT32_C(2)];
 
 void __not_in_flash_func(dma_tx_start)(void) {
-    int32_t length = get_size_using(&buffer_upsr_data_Lch_0);
+    int32_t length = get_size_using(&buffer_upsr_data_0);
     bool enable_prev = atomic_load_explicit(&enable_output, memory_order_relaxed);
     bool enable = enable_prev;
 
@@ -308,9 +308,7 @@ void __not_in_flash_func(dma_tx_start)(void) {
             }
 
             while (dma_tx.using < SIZE_DMA_TX_BUF_STACK) {
-                int32_t avail_len_L = get_size_using(&buffer_upsr_data_Lch_0);
-                int32_t avail_len_R = get_size_using(&buffer_upsr_data_Rch_0);
-                int32_t avail_len = (avail_len_L < avail_len_R) ? avail_len_L : avail_len_R;
+                int32_t avail_len = get_size_using(&buffer_upsr_data_0);
                 if (avail_len <= INT32_C(0)) {
                     break;
                 }
@@ -323,20 +321,12 @@ void __not_in_flash_func(dma_tx_start)(void) {
                     }
                 }
 
-                if (ringbuf_read_array_spinlock(
-                        (int32_t *)from_core0_Lch,
+                if (!ringbuf_read_array(
+                        from_core0_Lch,
+                        from_core0_Rch,
                         (uint32_t)chunk_len,
-                        &buffer_upsr_data_Lch_0
-                    )
-                    < INT64_C(0)) {
-                    break;
-                }
-                if (ringbuf_read_array_spinlock(
-                        (int32_t *)from_core0_Rch,
-                        (uint32_t)chunk_len,
-                        &buffer_upsr_data_Rch_0
-                    )
-                    < INT64_C(0)) {
+                        &buffer_upsr_data_0
+                    )) {
                     break;
                 }
 

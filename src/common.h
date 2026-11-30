@@ -212,10 +212,8 @@ typedef struct {
 } AUDIO_STATE;
 
 // main.c
-extern RINGBUFFER buffer_ep_Lch;
-extern RINGBUFFER buffer_ep_Rch;
-extern RINGBUFFER buffer_upsr_data_Lch_0;
-extern RINGBUFFER buffer_upsr_data_Rch_0;
+extern RINGBUFFER buffer_ep; // USBの割り込みが書き込み、Core0のメインループが読み出す
+extern RINGBUFFER buffer_upsr_data_0; // Core0のメインループが書き込み、Core1が読み出す
 
 extern AUDIO_STATE audio_state;
 // 信号処理で使うサンプル周波数 Core1を止めている間に、Core0のメインループだけが書き換える

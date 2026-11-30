@@ -355,8 +355,7 @@ static bool is_supported_freq(uint32_t freq) {
 
 // バッファ長制限 バッファオーバーラン防止処理
 static uint32_t buffer_length_limiter(uint32_t freq, uint32_t length) {
-    int32_t limit_length =
-        get_size_remain(&buffer_upsr_data_Lch_0) / get_ratio_upsampling_core0(freq);
+    int32_t limit_length = get_size_remain(&buffer_upsr_data_0) / get_ratio_upsampling_core0(freq);
 
     limit_length = saturation_i32(limit_length, SIZE_EP_BUFFER, INT32_C(0));
 
@@ -445,7 +444,7 @@ static void as_sync_packet(struct usb_endpoint *ep) {
     // Feedbackパラメータ計算 アップサンプリングバッファの使用率でFBをかけている
     uint32_t freq = atomic_load_explicit(&audio_state.freq, memory_order_relaxed);
     float ratio = get_ratio_upsampling_core0(freq);
-    int32_t level_diff = SIZE_BUFFER_FB_THRESHOLD - get_size_using(&buffer_upsr_data_Lch_0);
+    int32_t level_diff = SIZE_BUFFER_FB_THRESHOLD - get_size_using(&buffer_upsr_data_0);
     float deviation = (float)level_diff / ratio;
     int32_t adjust_value = saturation_i32((int32_t)deviation, FB_ADJ_LIMIT, -FB_ADJ_LIMIT);
 
@@ -794,8 +793,7 @@ static void as_audio_packet(struct usb_endpoint *ep) {
     arm_scale_f32(ep_Lch, scale, ep_Lch, length);
     arm_scale_f32(ep_Rch, scale, ep_Rch, length);
 
-    ringbuf_write_array_no_spinlock((int32_t *)ep_Lch, length, &buffer_ep_Lch);
-    ringbuf_write_array_no_spinlock((int32_t *)ep_Rch, length, &buffer_ep_Rch);
+    ringbuf_write_array(ep_Lch, ep_Rch, length, &buffer_ep);
 
     // usb epデータコピー完了処理
     usb_grow_transfer(ep->current_transfer, UINT32_C(1));

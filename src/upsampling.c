@@ -11,7 +11,6 @@
 #include <stdint.h>
 #include <string.h>
 
-#include <hardware/sync.h>
 #include <pico.h>
 
 #include "common.h"
@@ -186,17 +185,16 @@ uint32_t upsampling_core1_get_block_len(void) {
 }
 
 // アップサンプリングに使用するメモリを静的確保
-static int32_t buffer_copy_from_ep_left_ch[FFT_FIR_MAX_INPUT];
-static int32_t buffer_copy_from_ep_right_ch[FFT_FIR_MAX_INPUT];
+static float buffer_copy_from_ep_left_ch[FFT_FIR_MAX_INPUT];
+static float buffer_copy_from_ep_right_ch[FFT_FIR_MAX_INPUT];
 static float fft_stage1_L[FFT_FIR_MAX_OUTPUT];
 static float fft_stage1_R[FFT_FIR_MAX_OUTPUT];
 static float fft_output_L[FFT_FIR_MAX_OUTPUT];
 static float fft_output_R[FFT_FIR_MAX_OUTPUT];
 
 void __not_in_flash_func(upsampling_process_core0)(void) {
-    int32_t size_buf = get_size_using(&buffer_ep_Lch);
+    int32_t size_buf = get_size_using(&buffer_ep);
     uint16_t ratio = get_ratio_upsampling_core0(active_freq);
-    uint32_t save;
     const FFT_FIR_PROFILE *profile;
     bool is_44k1_family =
         (active_freq == UINT32_C(44100) || active_freq == UINT32_C(88200)
@@ -208,19 +206,25 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
 
     if (ratio <= UINT16_C(1)) {
         uint32_t length = (uint32_t)saturation_i32(size_buf, FFT_FIR_MAX_INPUT, INT32_C(0));
-        if (get_size_remain(&buffer_upsr_data_Lch_0) < (int32_t)length) {
+        if (get_size_remain(&buffer_upsr_data_0) < (int32_t)length) {
             return;
         }
 
-        save = save_and_disable_interrupts();
-        ringbuf_read_array_no_spinlock(buffer_copy_from_ep_left_ch, length, &buffer_ep_Lch);
-        ringbuf_read_array_no_spinlock(buffer_copy_from_ep_right_ch, length, &buffer_ep_Rch);
-        restore_interrupts(save);
+        if (!ringbuf_read_array(
+                buffer_copy_from_ep_left_ch,
+                buffer_copy_from_ep_right_ch,
+                length,
+                &buffer_ep
+            )) {
+            return;
+        }
 
-        save = save_and_disable_interrupts();
-        ringbuf_write_array_spinlock(buffer_copy_from_ep_left_ch, length, &buffer_upsr_data_Lch_0);
-        ringbuf_write_array_spinlock(buffer_copy_from_ep_right_ch, length, &buffer_upsr_data_Rch_0);
-        restore_interrupts(save);
+        ringbuf_write_array(
+            buffer_copy_from_ep_left_ch,
+            buffer_copy_from_ep_right_ch,
+            length,
+            &buffer_upsr_data_0
+        );
         return;
     }
 
@@ -246,19 +250,23 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
         if (size_buf < (int32_t)input_len) {
             return;
         }
-        if (get_size_remain(&buffer_upsr_data_Lch_0) < (int32_t)output_len) {
+        if (get_size_remain(&buffer_upsr_data_0) < (int32_t)output_len) {
             return;
         }
 
-        save = save_and_disable_interrupts();
-        ringbuf_read_array_no_spinlock(buffer_copy_from_ep_left_ch, input_len, &buffer_ep_Lch);
-        ringbuf_read_array_no_spinlock(buffer_copy_from_ep_right_ch, input_len, &buffer_ep_Rch);
-        restore_interrupts(save);
+        if (!ringbuf_read_array(
+                buffer_copy_from_ep_left_ch,
+                buffer_copy_from_ep_right_ch,
+                input_len,
+                &buffer_ep
+            )) {
+            return;
+        }
 
         uint32_t produced_stage1 = fft_fir_core0_process_block_stage(
             profile_stage1,
-            (float *)buffer_copy_from_ep_left_ch,
-            (float *)buffer_copy_from_ep_right_ch,
+            buffer_copy_from_ep_left_ch,
+            buffer_copy_from_ep_right_ch,
             fft_stage1_L,
             fft_stage1_R,
             UINT8_C(0)
@@ -300,10 +308,7 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
             hb_state_R
         );
 
-        save = save_and_disable_interrupts();
-        ringbuf_write_array_spinlock((int32_t *)fft_output_L, output_len, &buffer_upsr_data_Lch_0);
-        ringbuf_write_array_spinlock((int32_t *)fft_output_R, output_len, &buffer_upsr_data_Rch_0);
-        restore_interrupts(save);
+        ringbuf_write_array(fft_output_L, fft_output_R, output_len, &buffer_upsr_data_0);
         return;
     }
 
@@ -319,19 +324,23 @@ single_stage:
     if (size_buf < (int32_t)input_len) {
         return;
     }
-    if (get_size_remain(&buffer_upsr_data_Lch_0) < (int32_t)output_len) {
+    if (get_size_remain(&buffer_upsr_data_0) < (int32_t)output_len) {
         return;
     }
 
-    save = save_and_disable_interrupts();
-    ringbuf_read_array_no_spinlock(buffer_copy_from_ep_left_ch, input_len, &buffer_ep_Lch);
-    ringbuf_read_array_no_spinlock(buffer_copy_from_ep_right_ch, input_len, &buffer_ep_Rch);
-    restore_interrupts(save);
+    if (!ringbuf_read_array(
+            buffer_copy_from_ep_left_ch,
+            buffer_copy_from_ep_right_ch,
+            input_len,
+            &buffer_ep
+        )) {
+        return;
+    }
 
     uint32_t produced = fft_fir_core0_process_block(
         profile,
-        (float *)buffer_copy_from_ep_left_ch,
-        (float *)buffer_copy_from_ep_right_ch,
+        buffer_copy_from_ep_left_ch,
+        buffer_copy_from_ep_right_ch,
         fft_output_L,
         fft_output_R
     );
@@ -339,10 +348,7 @@ single_stage:
         return;
     }
 
-    save = save_and_disable_interrupts();
-    ringbuf_write_array_spinlock((int32_t *)fft_output_L, produced, &buffer_upsr_data_Lch_0);
-    ringbuf_write_array_spinlock((int32_t *)fft_output_R, produced, &buffer_upsr_data_Rch_0);
-    restore_interrupts(save);
+    ringbuf_write_array(fft_output_L, fft_output_R, produced, &buffer_upsr_data_0);
 }
 
 uint32_t __not_in_flash_func(upsampling_process_core1)(

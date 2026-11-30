@@ -5,6 +5,7 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
+#include <assert.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -41,10 +42,27 @@ static uint64_t last_audio_time_us = UINT64_C(0);
 static uint64_t next_housekeeping_us = UINT64_C(0);
 
 // ring buffer
-RINGBUFFER buffer_ep_Lch;
-RINGBUFFER buffer_ep_Rch;
-RINGBUFFER buffer_upsr_data_Lch_0;
-RINGBUFFER buffer_upsr_data_Rch_0;
+#define IS_POWER_OF_2(x) ((x) > UINT32_C(0) && ((x) & ((x) - UINT32_C(1))) == UINT32_C(0))
+static_assert(IS_POWER_OF_2(SIZE_EP_BUFFER), "SIZE_EP_BUFFER must be a power of 2");
+static_assert(IS_POWER_OF_2(SIZE_UPSAMPLE_CORE0), "SIZE_UPSAMPLE_CORE0 must be a power of 2");
+
+// USB EP受け取り用
+static float buffer_ep_data_L[SIZE_EP_BUFFER];
+static float buffer_ep_data_R[SIZE_EP_BUFFER];
+RINGBUFFER buffer_ep = {
+    .buffer_L = buffer_ep_data_L,
+    .buffer_R = buffer_ep_data_R,
+    .size_buffer = SIZE_EP_BUFFER,
+};
+
+// Core1転送用
+static float buffer_upsr_data_L[SIZE_UPSAMPLE_CORE0];
+static float buffer_upsr_data_R[SIZE_UPSAMPLE_CORE0];
+RINGBUFFER buffer_upsr_data_0 = {
+    .buffer_L = buffer_upsr_data_L,
+    .buffer_R = buffer_upsr_data_R,
+    .size_buffer = SIZE_UPSAMPLE_CORE0,
+};
 
 // I2C ring buffer
 I2C_RINGBUFFER i2c_ringbuffer0;
@@ -83,15 +101,11 @@ static void core0_timer_set_period(uint32_t period_us) {
 // 戻った時点でCore1は止まっているので、周波数やクロックを変更してからcore1_resumeを呼ぶ
 static void pause_core1_and_clear_audio(void) {
     // Core1が止まるのを待つ間に届いたデータを捨てないように、先にクリアする
-    // USBの割り込みと競合しないように、割り込みを禁止する
-    uint32_t save = save_and_disable_interrupts();
-    clear_ringbuffer(&buffer_ep_Lch);
-    clear_ringbuffer(&buffer_ep_Rch);
-    restore_interrupts(save);
+    clear_ringbuffer(&buffer_ep);
 
+    // 読み出し側のCore1が止まっているので、Core0からクリアできる
     core1_pause();
-    clear_ringbuffer(&buffer_upsr_data_Lch_0);
-    clear_ringbuffer(&buffer_upsr_data_Rch_0);
+    clear_ringbuffer(&buffer_upsr_data_0);
     clear_bq_filter_delay();
 }
 
@@ -186,12 +200,6 @@ int main(void) {
         gpio_set_dir(TEST_PIN2, GPIO_OUT);
     }
 
-    // 各種バッファ初期化
-    initialize_ringbuffer(SIZE_EP_BUFFER, true, &buffer_ep_Lch); // USB EP受け取り用
-    initialize_ringbuffer(SIZE_EP_BUFFER, true, &buffer_ep_Rch); // USB EP受け取り用
-    initialize_ringbuffer(SIZE_UPSAMPLE_CORE0, false, &buffer_upsr_data_Lch_0); // Core1転送用
-    initialize_ringbuffer(SIZE_UPSAMPLE_CORE0, false, &buffer_upsr_data_Rch_0); // Core1転送用
-
     // オーディオステータス初期化
     atomic_store_explicit(&audio_state.freq, AUDIO_INITIAL_FREQ, memory_order_relaxed);
     audio_state.bit_depth = UINT32_C(16);
@@ -257,9 +265,8 @@ int main(void) {
         // no ESS I2C traffic.
 #if ENABLE_IDLE_DOWN_CLOCK
         if (idle_clock_down || get_is_high_power_mode()) {
-            bool work_pending = (get_size_using(&buffer_ep_Lch) > INT32_C(0))
-                                || (get_size_using(&buffer_ep_Rch) > INT32_C(0))
-                                || (get_size_using(&buffer_upsr_data_Lch_0) > INT32_C(0))
+            bool work_pending = (get_size_using(&buffer_ep) > INT32_C(0))
+                                || (get_size_using(&buffer_upsr_data_0) > INT32_C(0))
                                 || atomic_load_explicit(&enable_output, memory_order_relaxed);
             bool audio_recent = ((int64_t)(time_us_64() - last_audio_time_us) < IDLE_DOWN_DELAY_US);
             bool want_down = get_is_high_power_mode() && !work_pending && !audio_recent;

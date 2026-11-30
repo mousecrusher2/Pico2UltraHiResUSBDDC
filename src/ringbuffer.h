@@ -8,33 +8,36 @@
 #ifndef RINGBUFFER_H_
 #define RINGBUFFER_H_
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef struct RB {
-    volatile uint32_t size_buffer;
-    volatile uint32_t write_point;
-    volatile uint32_t read_point;
-    volatile int32_t size_using;
-    int32_t *buffer;
-    uint32_t spinlock_num;
-    bool no_spinlock;
+// 書き込み側と読み出し側が1つずつ(割り込みとメインループ、またはCore0とCore1)のリングバッファ
+// LchとRchは1組のカウンタを共有するので、ずれることはない
+typedef struct {
+    float *buffer_L;
+    float *buffer_R;
+    uint32_t size_buffer; // 2のべき乗
+    // 書き込んだ数と読み出した数 一周しても差は正しいので、0に戻さない
+    _Atomic uint32_t write_count; // 書き込み側だけが書き換える
+    _Atomic uint32_t read_count; // 読み出し側だけが書き換える
 } RINGBUFFER;
 
-int16_t initialize_ringbuffer(uint32_t size, bool no_spinlock, RINGBUFFER *ringbuffer);
-void clear_ringbuffer(RINGBUFFER *ringbuffer);
-bool ringbuffer_is_full(RINGBUFFER *ringbuffer);
-int32_t get_size_using(RINGBUFFER *ringbuffer);
-int32_t get_size_remain(RINGBUFFER *ringbuffer);
-uint32_t get_read_point(RINGBUFFER *ringbuffer);
-uint32_t get_write_point(RINGBUFFER *ringbuffer);
-int16_t ringbuf_read_spinlock(int32_t *output, RINGBUFFER *ringbuffer);
-int16_t ringbuf_write_spinlock(int32_t input, RINGBUFFER *ringbuffer);
-int64_t ringbuf_read_array_spinlock(int32_t *output, uint32_t size, RINGBUFFER *ringbuffer);
-int64_t ringbuf_write_array_spinlock(int32_t *input, uint32_t size, RINGBUFFER *ringbuffer);
+int32_t get_size_using(const RINGBUFFER *ringbuffer);
+int32_t get_size_remain(const RINGBUFFER *ringbuffer);
 
-int16_t ringbuf_read_no_spinlock(int32_t *output, RINGBUFFER *ringbuffer);
-int16_t ringbuf_write_no_spinlock(int32_t input, RINGBUFFER *ringbuffer);
-int64_t ringbuf_read_array_no_spinlock(int32_t *output, uint32_t size, RINGBUFFER *ringbuffer);
-int64_t ringbuf_write_array_no_spinlock(int32_t *input, uint32_t size, RINGBUFFER *ringbuffer);
+// 溜まっているデータを捨てる 読み出し側からだけ呼ぶ
+void clear_ringbuffer(RINGBUFFER *ringbuffer);
+
+// データが足りないときは、何も読み出さずにfalseを返す 読み出し側からだけ呼ぶ
+bool ringbuf_read_array(float *output_L, float *output_R, uint32_t size, RINGBUFFER *ringbuffer);
+
+// 空きが足りないときは、何も書き込まずにfalseを返す 書き込み側からだけ呼ぶ
+bool ringbuf_write_array(
+    const float *input_L,
+    const float *input_R,
+    uint32_t size,
+    RINGBUFFER *ringbuffer
+);
+
 #endif
