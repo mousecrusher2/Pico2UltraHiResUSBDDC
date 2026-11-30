@@ -23,12 +23,12 @@ typedef struct I2C_RB_DATA {
     bool nostop;
 } I2C_RB_DATA;
 
+// USBの割り込みとメインループの両方が書き込むので、割り込みを禁止して読み書きする
 typedef struct RB_I2C {
-    volatile uint16_t size_buffer;
-    volatile uint16_t write_point;
-    volatile uint16_t read_point;
-    volatile int16_t size_using;
-    I2C_RB_DATA *buffer;
+    uint32_t write_point;
+    uint32_t read_point;
+    uint32_t size_using;
+    I2C_RB_DATA buffer[SIZE_I2C_RINGBUFFER];
 } I2C_RINGBUFFER;
 
 // main.c
@@ -44,15 +44,10 @@ void i2c_write_dma(
     bool nostop
 );
 
-int16_t initialize_i2c_ringbuffer(uint16_t size, I2C_RINGBUFFER *ringbuffer);
 void clear_i2c_ringbuffer(I2C_RINGBUFFER *ringbuffer);
-bool i2c_ringbuf_is_full(I2C_RINGBUFFER *ringbuffer);
-int64_t i2c_ringbuf_get_size_using(I2C_RINGBUFFER *ringbuffer);
-int64_t i2c_ringbuf_get_size_remain(I2C_RINGBUFFER *ringbuffer);
-uint32_t i2c_ringbuf_get_read_point(I2C_RINGBUFFER *ringbuffer);
-uint32_t i2c_ringbuf_get_write_point(I2C_RINGBUFFER *ringbuffer);
-int16_t i2c_ringbuf_write(I2C_RB_DATA *input, I2C_RINGBUFFER *ringbuffer);
-int16_t i2c_ringbuf_read(I2C_RB_DATA *output, I2C_RINGBUFFER *ringbuffer);
+uint32_t i2c_ringbuf_get_size_using(const I2C_RINGBUFFER *ringbuffer);
+bool i2c_ringbuf_write(const I2C_RB_DATA *input, I2C_RINGBUFFER *ringbuffer);
+bool i2c_ringbuf_read(I2C_RB_DATA *output, I2C_RINGBUFFER *ringbuffer);
 void i2c_ringbuf_set_data(
     i2c_inst_t *i2c,
     uint8_t addr_7bit,
