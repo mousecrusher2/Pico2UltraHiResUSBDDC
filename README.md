@@ -1,13 +1,13 @@
 # Pico2UltraHiResUSBDDC (USB Digital Audio Device)
 
-本プロジェクトは、RP2350(RaspberryPiPico2)上で動作する、**USB Audio Class 1.0** に準拠した **USBデジタルオーディオコンバータ（USB-DDC）** です。  
+本プロジェクトは、RP2350(RaspberryPiPico2)上で動作する、**USB Audio Class 1.0** に準拠した **USBデジタルオーディオコンバータ（USB-DDC）** です。
 USB経由で入力された2ch PCMオーディオ信号に対し、高品質なアップサンプリング処理を行い、**I²Sインターフェイス**を通じてDACチップへ出力します。
 
 ---
 
 ## 🔍 概要
 
-本デバイスは、PCなどのUSBホストからオーディオ信号を受け取り、**リアルタイムで最大32倍のアップサンプリング**を行い、DACチップへ32bit I²S形式で出力するUSB-DDC（Digital to Digital Converter）です。  
+本デバイスは、PCなどのUSBホストからオーディオ信号を受け取り、**リアルタイムで最大32倍のアップサンプリング**を行い、DACチップへ32bit I²S形式で出力するUSB-DDC（Digital to Digital Converter）です。
 信号処理には Raspberry Pi Pico2（RP2350）を採用し、**マルチコア構成・DMA・PIO** を駆使して低遅延・高精度なオーディオ信号伝送を実現しています。
 
 ---
@@ -58,15 +58,15 @@ USB経由で入力された2ch PCMオーディオ信号に対し、高品質な�
 
 - **RP2350**（Raspberry Pi Pico2）
 - **DMA + PIO による I²S 出力**
-- **マルチコア処理**  
-  - Core0：USB通信処理 + アップサンプリング処理  
+- **マルチコア処理**
+  - Core0：USB通信処理 + アップサンプリング処理
   - Core1：アップサンプリング処理 + DMA + I²S 送信処理
-- **アップサンプリング構成**  
+- **アップサンプリング構成**
   - Core0:FIRよる 8x 拡張
   - Core1:FIRによる 2x 拡張, またはBiQuad-IIR による 4x 拡張
-- **USB制御**  
+- **USB制御**
   - LUFAベースの USB Audio Class 実装
-- **タイミング制御**  
+- **タイミング制御**
   - timer 割り込み + バッファレートに応じたフィードバック制御
 
 ---
@@ -77,32 +77,36 @@ USB経由で入力された2ch PCMオーディオ信号に対し、高品質な�
 2. 本リポジトリをクローンしてください
 3. VisualStudioCodeにてCompileを行ってください (コンパイルしたファイルはbuild/srcディレクトリに生成されます)
 4. RaspberryPiPico2のBOOTSELボタンを押しながらRaspberryPiPico2をPCに接続してください
-5. 書き込みが完了すると自動的にOS標準のUSBオーディオデバイスとして認識されます 
+5. 書き込みが完了すると自動的にOS標準のUSBオーディオデバイスとして認識されます
 
 ---
 
 ## 🔧 コンフィグレーション
 
 RP2350(RaspberryPiPico2)上の仕様で可能な範囲で、出力ピンアサインおよびアップサンプリング設定を任意に変更できます。
-変更する場合は、 src/common.h にある"User Configurable"項を編集してください  
+変更する場合は、 src/common.h にある"User Configurable"項を編集してください
 　　
 ### ピンアサイン
 
 デフォルトでは以下のようになっています (Seed XIAO RP2350推奨)
 
 I2S
+
 - I2S DATA : GP26
 - I2S BCLK : GP27
 - I2S LRCK : GP28 (I2S_SIDESET_BASE + 1)
 
 I2C (PCM5102では不要)
+
 - SDA : GP6
 - SCL : GP7
 
 DAC ENABLE(PCM5102では不要)
+
 - DAC ENABLE PIN : GP5
 
 パワーモード切替(オプション)
+
 - POWERMODE SW PIN : GP0
 パワーモード切替を使用する際は、ALWAYS_HIGH_POWERおよびALWAYS_LOW_POWERをfalseにしてください。
 (LOW_POWERモードを使用する構成の場合、768kHz/705.6kHz以下を推奨します)
@@ -122,22 +126,23 @@ DAC ENABLE(PCM5102では不要)
 
 ### ESS DAC Specific
 
-ESS製DACにて使用する場合は、USE_ESS_DAC をtrueにしてください。  
+ESS製DACにて使用する場合は、USE_ESS_DAC をtrueにしてください。
 
-現在、動作確認済みのESS製DACは、ES9038Q2M、ES9039Q2Mの2種類になります。  
+現在、動作確認済みのESS製DACは、ES9038Q2M、ES9039Q2Mの2種類になります。
 
-「KIND_ESS_DAC」のdefineに使用するESS DACの名称を書いてください。  
-ES9038Q2Mを使用する場合は「ES9038Q2M」、ES909Q2Mを使用する場合は「ES9039Q2M」になります。  
+「KIND_ESS_DAC」のdefineに使用するESS DACの名称を書いてください。
+ES9038Q2Mを使用する場合は「ES9038Q2M」、ES909Q2Mを使用する場合は「ES9039Q2M」になります。
 
 なお、ES9039Q2Mは1536kHz/1411.2kHz入力をサポートせず、768kHz/705.6kHzまでとなるため、注意してください。
 
 ## 📚 ライセンス
 
-MIT License  
+MIT License
 Copyright 2025 ArqAlice
 
 ---
 
 ## 📝 参考文献
+
 - [Interface ラズパイPico DAC特設ページ](https://interface.cqpub.co.jp/pico_dac/)
 - [USB Audio Class 1.0 Spec (USB.org)](https://www.usb.org/documents)
