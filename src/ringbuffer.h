@@ -1,9 +1,9 @@
 /*
-* Copyright (c) 2025 ArqAlice 
-*
-* Released under the MIT license
-* https://opensource.org/licenses/mit-license.php
-*/
+ * Copyright (c) 2025 ArqAlice
+ *
+ * Released under the MIT license
+ * https://opensource.org/licenses/mit-license.php
+ */
 
 #ifndef _RINGBUFFER_H_
 #define _RINGBUFFER_H_
@@ -11,8 +11,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef struct RB
-{
+typedef struct RB {
     volatile uint32_t size_buffer;
     volatile uint32_t write_point;
     volatile uint32_t read_point;

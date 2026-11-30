@@ -16,8 +16,7 @@
 
 #include "common.h"
 
-typedef struct I2C_RB_DATA
-{
+typedef struct I2C_RB_DATA {
     i2c_inst_t *i2c;
     uint8_t addr_7bit;
     uint8_t data[SIZE_I2C_TRANSFER_MAX];
@@ -25,8 +24,7 @@ typedef struct I2C_RB_DATA
     bool nostop;
 } I2C_RB_DATA;
 
-typedef struct RB_I2C
-{
+typedef struct RB_I2C {
     volatile uint16_t size_buffer;
     volatile uint16_t write_point;
     volatile uint16_t read_point;
@@ -39,7 +37,13 @@ extern I2C_RINGBUFFER i2c_ringbuffer0;
 
 void i2c_dma_initialize(i2c_inst_t *i2c);
 bool i2c_dma_is_busy(void);
-void i2c_write_dma(i2c_inst_t *i2c, uint8_t addr_7bit, const uint8_t *data, size_t len, bool nostop);
+void i2c_write_dma(
+    i2c_inst_t *i2c,
+    uint8_t addr_7bit,
+    const uint8_t *data,
+    size_t len,
+    bool nostop
+);
 
 int16_t initialize_i2c_ringbuffer(uint16_t size, I2C_RINGBUFFER *ringbuffer);
 void clear_i2c_ringbuffer(I2C_RINGBUFFER *ringbuffer);
@@ -50,7 +54,14 @@ uint32_t i2c_ringbuf_get_read_point(I2C_RINGBUFFER *ringbuffer);
 uint32_t i2c_ringbuf_get_write_point(I2C_RINGBUFFER *ringbuffer);
 int16_t i2c_ringbuf_write(I2C_RB_DATA *input, I2C_RINGBUFFER *ringbuffer);
 int16_t i2c_ringbuf_read(I2C_RB_DATA *output, I2C_RINGBUFFER *ringbuffer);
-void i2c_ringbuf_set_data(i2c_inst_t *i2c, uint8_t addr_7bit, const uint8_t *data, size_t len, bool nostop, I2C_RB_DATA *output);
+void i2c_ringbuf_set_data(
+    i2c_inst_t *i2c,
+    uint8_t addr_7bit,
+    const uint8_t *data,
+    size_t len,
+    bool nostop,
+    I2C_RB_DATA *output
+);
 void i2c_dma_stop_and_clear(void);
 
 #endif

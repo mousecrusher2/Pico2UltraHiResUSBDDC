@@ -1,9 +1,9 @@
 /*
-* Copyright (c) 2025 ArqAlice 
-*
-* Released under the MIT license
-* https://opensource.org/licenses/mit-license.php
-*/
+ * Copyright (c) 2025 ArqAlice
+ *
+ * Released under the MIT license
+ * https://opensource.org/licenses/mit-license.php
+ */
 
 #include "debug_with_gpio.h"
 
@@ -15,48 +15,43 @@
 static uint8_t gpio_assignment[4] = {0};
 static volatile uint32_t offtime = 10;
 
-void gpio_out_set_offtime(uint32_t offtime_)
-{
+void gpio_out_set_offtime(uint32_t offtime_) {
     offtime = offtime_;
 }
 
-void initialize_gpio_debugging(uint8_t gpio0, uint8_t gpio1, uint8_t gpio2, uint8_t gpio3)
-{
+void initialize_gpio_debugging(uint8_t gpio0, uint8_t gpio1, uint8_t gpio2, uint8_t gpio3) {
     gpio_assignment[0] = gpio0;
     gpio_assignment[1] = gpio1;
     gpio_assignment[2] = gpio2;
     gpio_assignment[3] = gpio3;
 
-    for (uint8_t i = 0; i < 4; i++)
-    {
+    for (uint8_t i = 0; i < 4; i++) {
         gpio_init(gpio_assignment[i]);
         gpio_set_dir(gpio_assignment[i], true);
     }
 }
 
-void gpio_toggle(uint8_t gpio)
-{
-    if (gpio_get(gpio) == false)
+void gpio_toggle(uint8_t gpio) {
+    if (gpio_get(gpio) == false) {
         gpio_put(gpio, true);
-    else
+    } else {
         (gpio_put(gpio, false));
+    }
 }
 
-static void gpio_offtime(void)
-{
+static void gpio_offtime(void) {
     volatile uint32_t offtime_buffer = offtime;
-    while (offtime_buffer--)
+    while (offtime_buffer--) {
         tight_loop_contents();
+    }
 }
 
-void uint8_to_single_gpio(uint8_t gpio, uint8_t in_value)
-{
+void uint8_to_single_gpio(uint8_t gpio, uint8_t in_value) {
     uint8_t in_buf = in_value;
 
     gpio_put(gpio, false);
     gpio_offtime();
-    while (in_buf)
-    {
+    while (in_buf) {
         gpio_put(gpio, true);
         gpio_offtime();
         gpio_put(gpio, false);
@@ -66,8 +61,7 @@ void uint8_to_single_gpio(uint8_t gpio, uint8_t in_value)
     sleep_us(1);
 }
 
-void uint16_to_gpio(int16_t in_value)
-{
+void uint16_to_gpio(int16_t in_value) {
     value2gpio outvalue;
     outvalue.vUINT16_T = in_value;
 
@@ -98,8 +92,7 @@ void uint16_to_gpio(int16_t in_value)
     gpio_offtime();
 }
 
-void uint8_to_gpio(uint8_t in_value)
-{
+void uint8_to_gpio(uint8_t in_value) {
     value2gpio outvalue;
     outvalue.vUINT16_T = in_value & 0xFF;
 

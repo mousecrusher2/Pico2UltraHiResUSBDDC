@@ -1,9 +1,9 @@
 /*
-* Copyright (c) 2025 ArqAlice 
-*
-* Released under the MIT license
-* https://opensource.org/licenses/mit-license.php
-*/
+ * Copyright (c) 2025 ArqAlice
+ *
+ * Released under the MIT license
+ * https://opensource.org/licenses/mit-license.php
+ */
 
 #ifndef _ESS_SPECIFIC_H_
 #define _ESS_SPECIFIC_H_
@@ -19,7 +19,7 @@
 #define ES9039PRO 5
 
 // ESS DAC Default ADDR
-#define ADDR0_NONE      0x00
+#define ADDR0_NONE 0x00
 #define ADDR0_ES9010K2M 0x90
 #define ADDR0_ES9038Q2M 0x90
 #define ADDR0_ES9039Q2M 0x90

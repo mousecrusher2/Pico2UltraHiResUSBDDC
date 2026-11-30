@@ -1,17 +1,17 @@
 /*
-* Copyright (c) 2025 ArqAlice 
-*
-* Released under the MIT license
-* https://opensource.org/licenses/mit-license.php
-*/
+ * Copyright (c) 2025 ArqAlice
+ *
+ * Released under the MIT license
+ * https://opensource.org/licenses/mit-license.php
+ */
 
 #include "core1.h"
 
 #include <stdbool.h>
 #include <stdint.h>
 
-#include <pico/stdlib.h>
 #include <hardware/sync.h>
+#include <pico/stdlib.h>
 
 #include "common.h"
 #include "transmit_to_dac.h"
@@ -42,53 +42,51 @@ static alarm_pool_t *core1_wake_pool = NULL;
 
 // One-shot wake callback: does nothing but generate the Core1 TIMER_IRQ_2
 // event that releases __wfi(). Returning 0 => alarm does not repeat.
-static int64_t core1_wake_callback(__unused alarm_id_t id, __unused void *user_data)
-{
-	return 0;
+static int64_t core1_wake_callback(__unused alarm_id_t id, __unused void *user_data) {
+    return 0;
 }
 
-void core1_main(void)
-{
-	// I2S初期化
-	init_i2s_interface();
+void core1_main(void) {
+    // I2S初期化
+    init_i2s_interface();
 
-	if (ENABLE_LOW_POWER_IDLE_CORE1)
-	{
-		core1_wake_pool = alarm_pool_create(CORE1_WAKE_ALARM, 1);
-	}
+    if (ENABLE_LOW_POWER_IDLE_CORE1) {
+        core1_wake_pool = alarm_pool_create(CORE1_WAKE_ALARM, 1);
+    }
 
-	while (true)
-	{
-		if(TEST_MODE) gpio_put(TEST_PIN2, true);
-		dma_tx_start();
-		if(TEST_MODE) gpio_put(TEST_PIN2, false);
+    while (true) {
+        if (TEST_MODE) {
+            gpio_put(TEST_PIN2, true);
+        }
+        dma_tx_start();
+        if (TEST_MODE) {
+            gpio_put(TEST_PIN2, false);
+        }
 
-		if (ENABLE_LOW_POWER_IDLE_CORE1 && core1_wake_pool)
-		{
-			bool quiesced = dma_tx_is_quiesced();
-			bool nothing_to_submit = dma_tx_no_submit_pending();
+        if (ENABLE_LOW_POWER_IDLE_CORE1 && core1_wake_pool) {
+            bool quiesced = dma_tx_is_quiesced();
+            bool nothing_to_submit = dma_tx_no_submit_pending();
 
-			// Only WFI when there is genuinely nothing to do right now:
-			//  - output fully stopped (idle), or
-			//  - playing but the TX ring is full (waiting for DMA completion).
-			// Otherwise the core must keep servicing DMA submission without
-			// sleeping (underrun => audible glitch).
-			if (quiesced || nothing_to_submit)
-			{
-				uint64_t poll_us = quiesced ? CORE1_WFI_IDLE_US : CORE1_WFI_PLAY_US;
-				alarm_pool_add_alarm_at(core1_wake_pool,
-				                        delayed_by_us(get_absolute_time(), poll_us),
-				                        core1_wake_callback, NULL, true);
-				__wfi();
-			}
-			else
-			{
-				sleep_us(5);
-			}
-		}
-		else
-		{
-			sleep_us(5);
-		}
-	}
+            // Only WFI when there is genuinely nothing to do right now:
+            //  - output fully stopped (idle), or
+            //  - playing but the TX ring is full (waiting for DMA completion).
+            // Otherwise the core must keep servicing DMA submission without
+            // sleeping (underrun => audible glitch).
+            if (quiesced || nothing_to_submit) {
+                uint64_t poll_us = quiesced ? CORE1_WFI_IDLE_US : CORE1_WFI_PLAY_US;
+                alarm_pool_add_alarm_at(
+                    core1_wake_pool,
+                    delayed_by_us(get_absolute_time(), poll_us),
+                    core1_wake_callback,
+                    NULL,
+                    true
+                );
+                __wfi();
+            } else {
+                sleep_us(5);
+            }
+        } else {
+            sleep_us(5);
+        }
+    }
 }
