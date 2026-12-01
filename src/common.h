@@ -241,20 +241,15 @@ static inline int32_t saturation_i32(int32_t in, int32_t max, int32_t min) {
     return in;
 }
 
+// NaNはmaxにする
 static inline float saturation_f32(float in, float max, float min) {
-    if (in > max) {
-        return max;
-    }
-    if (in < min) {
-        return min;
-    }
-    return in;
+    return fmaxf(fminf(in, max), min);
 }
 
 // float型をint32_t型に飽和変換する int32_tで表せない値をそのまま変換するのは未定義動作
 static inline int32_t float_to_int32_saturating(float in) {
     // 2147483520.0Fは、int32_tで表せる最大のfloat
-    return (int32_t)fmaxf(fminf(in, 2147483520.0F), -2147483648.0F);
+    return (int32_t)saturation_f32(in, 2147483520.0F, -2147483648.0F);
 }
 
 // int32_t型をfloat型にまとめてキャスト
