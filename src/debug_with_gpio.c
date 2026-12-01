@@ -12,7 +12,7 @@
 
 #include <pico/stdlib.h>
 
-static uint8_t gpio_assignment[4] = {UINT8_C(0)};
+static uint8_t gpio_assignment[4] = {};
 // 信号の間隔(clk_sysのクロック数)
 static _Atomic uint32_t offtime = UINT32_C(80);
 

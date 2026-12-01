@@ -88,8 +88,8 @@ static void clear_core1_halfband_state(void) {
 }
 
 static void clear_core1_polyphase_state(void) {
-    memset(&core1_poly_state_L, 0, sizeof(core1_poly_state_L));
-    memset(&core1_poly_state_R, 0, sizeof(core1_poly_state_R));
+    core1_poly_state_L = (CORE1_POLY_STATE){};
+    core1_poly_state_R = (CORE1_POLY_STATE){};
     core1_poly_profile_active = nullptr;
 }
 
@@ -194,7 +194,6 @@ static float fft_output_R[FFT_FIR_MAX_OUTPUT];
 void __not_in_flash_func(upsampling_process_core0)(void) {
     int32_t size_buf = get_size_using(&buffer_ep);
     uint16_t ratio = get_ratio_upsampling_core0(active_freq);
-    const FFT_FIR_PROFILE *profile;
     bool is_44k1_family =
         (active_freq == UINT32_C(44100) || active_freq == UINT32_C(88200)
             || active_freq == UINT32_C(176400));
@@ -312,7 +311,8 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
     }
 
 single_stage:
-    profile = fft_fir_core0_select_profile(active_freq, ratio, get_is_high_power_mode());
+    const FFT_FIR_PROFILE *profile =
+        fft_fir_core0_select_profile(active_freq, ratio, get_is_high_power_mode());
     if (profile == nullptr) {
         return;
     }

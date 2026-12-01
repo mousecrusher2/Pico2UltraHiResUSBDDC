@@ -32,7 +32,7 @@ static inline int16_t float_to_int16_saturating(float in) {
 }
 
 void ess_dac_i2c_setup(void) {
-    uint8_t i2cbuf[2] = {UINT8_C(0), UINT8_C(0)};
+    uint8_t i2cbuf[2] = {};
     uint16_t ratio_core0 = get_ratio_upsampling_core0(active_freq);
     uint16_t ratio_core1 = get_ratio_upsampling_core1();
     // KIND_ESS_DACの設定によっては使われない
@@ -545,7 +545,7 @@ bool get_ess_dac_mute(void) {
 void ess_dac_volume(void) {
     static int16_t volume = INT16_C(0);
     if (audio_state.acq_volume != volume) {
-        uint8_t i2cbuf[20] = {UINT8_C(0)};
+        uint8_t i2cbuf[20] = {};
         I2C_RB_DATA i2c_rb_buf;
 
         if (KIND_ESS_DAC == ES9038Q2M) {
@@ -749,7 +749,7 @@ void ess_dac_volume(void) {
 }
 
 void ess_dac_mute(void) {
-    uint8_t i2cbuf[2] = {UINT8_C(0), UINT8_C(0)};
+    uint8_t i2cbuf[2] = {};
 
     if (KIND_ESS_DAC == ES9038Q2M && ENABLE_ES9038Q2M_DEPOP) {
         i2cbuf[0] = UINT8_C(0x07); // Resister #7
@@ -770,7 +770,7 @@ void ess_dac_mute(void) {
 }
 
 void ess_dac_unmute(void) {
-    uint8_t i2cbuf[2] = {UINT8_C(0), UINT8_C(0)};
+    uint8_t i2cbuf[2] = {};
 
     if (KIND_ESS_DAC == ES9038Q2M && ENABLE_ES9038Q2M_DEPOP) {
         i2cbuf[0] = UINT8_C(0x07); // Resister #7
