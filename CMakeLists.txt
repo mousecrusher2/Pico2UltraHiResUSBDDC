@@ -73,6 +73,7 @@ add_executable(Pico2UltraHiResUSBDDC
         src/usb_audio_packet.c
         src/core1.c
         src/i2s_pio_interface.c
+        src/i2s_dma.c
         src/transmit_to_dac.c
         src/upsampling_coef.c
         src/fft_fir_coef.c

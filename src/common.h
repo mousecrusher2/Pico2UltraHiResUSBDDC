@@ -174,8 +174,8 @@
 // アップサンプリングバッファサイズ
 #define SIZE_UPSAMPLE_CORE0 (UINT32_C(8192)) // Core0 Upsampling Buffer Size (samples per channel)
 
-// DMA転送バッファサイズ 3以上あればよい
-#define DEPTH_DMA_TX_BUFFER (UINT32_C(3))
+// DMA転送バッファサイズ(ブロック数) 3以上の2のべき乗
+#define DEPTH_DMA_TX_BUFFER (UINT32_C(4))
 
 // FB水位(50%が望ましい)
 #define SIZE_BUFFER_FB_THRESHOLD ((int32_t)(SIZE_UPSAMPLE_CORE0 / UINT32_C(2)))
