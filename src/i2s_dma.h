@@ -33,7 +33,7 @@
 void i2s_dma_init(PIO pio, uint32_t sm);
 
 // ブロックの長さ(ワード数)を設定し、DMAが数えているFIFOの空きを合わせ直す
-// 止まっている間に、FIFOをクリアしてから呼ぶ
+// 止まっている間に、FIFOをクリアしてから呼ぶ 長さは1以上SIZE_I2S_DMA_BLOCK以下にする
 void i2s_dma_prepare(uint32_t block_len);
 
 // データを書き込むブロックを返す 空きがないときはNULLを返す
@@ -52,6 +52,7 @@ void i2s_dma_start(void);
 bool i2s_dma_is_running(void);
 
 // 送信を中止し、提出したブロックを捨てる
+// ブロックの途中で止まるので、再び始める前に、FIFOをクリアしてi2s_dma_prepareを呼ぶ
 void i2s_dma_abort(void);
 
 #endif /* I2S_DMA_H_ */

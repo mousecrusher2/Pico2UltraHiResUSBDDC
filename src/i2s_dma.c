@@ -41,6 +41,7 @@ static dma_channel_config ctrl_config;
 // データチャンネルが次に送るブロック 制御チャンネルが読む
 // 止まっているときはNULL
 static _Atomic(const uint32_t *) next_block;
+static_assert(sizeof(next_block) == sizeof(uint32_t), "next_block must be a single DMA word");
 
 // 提出したブロック、next_blockに書き込んだブロック、送り終えたブロックの数
 // released_count <= assigned_count <= submitted_count
@@ -90,7 +91,9 @@ static void __not_in_flash_func(i2s_dma_irq_handler)(void) {
     atomic_store_explicit(&next_block, next, memory_order_relaxed);
     __dmb();
 
-    // ここまでに書き換える前のnext_blockがもう一度渡されていれば、その割り込みも合わせて消す
+    // ここまでにnext_blockがもう一度渡されていれば、その割り込みも合わせて消す
+    // 渡されたのが書き換えた後のブロックのときは、次も同じブロックが送られるが、空きにはしないので安全
+    // NULLが渡されたときは、データチャンネルの割り込みが残るので、止まったことは失われない
     while (dma_channel_is_busy(ctrl_ch)) {
         tight_loop_contents();
     }
@@ -199,6 +202,10 @@ void i2s_dma_abort(void) {
     disable_channel(ctrl_ch, &ctrl_config);
     dma_hw->abort = mask;
     while (dma_hw->abort & mask) {
+        tight_loop_contents();
+    }
+    // BUSYが落ちるまでは、再び起動してはいけない
+    while (dma_channel_is_busy(data_ch) || dma_channel_is_busy(ctrl_ch)) {
         tight_loop_contents();
     }
     dma_channel_acknowledge_irq0(data_ch);
