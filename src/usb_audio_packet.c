@@ -10,7 +10,6 @@
 #include "usb_audio_packet.h"
 
 #include <stdatomic.h>
-#include <stdbool.h>
 #include <stdint.h>
 
 #include <arm_math.h>

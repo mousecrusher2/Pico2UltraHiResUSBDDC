@@ -9,7 +9,6 @@
 #define RINGBUFFER_H_
 
 #include <stdatomic.h>
-#include <stdbool.h>
 #include <stdint.h>
 
 // 書き込み側と読み出し側が1つずつ(割り込みとメインループ、またはCore0とCore1)のリングバッファ

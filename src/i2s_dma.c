@@ -7,9 +7,7 @@
 
 #include "i2s_dma.h"
 
-#include <assert.h>
 #include <stdatomic.h>
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 

@@ -8,7 +8,6 @@
 #ifndef FFT_FIR_CORE0_H_
 #define FFT_FIR_CORE0_H_
 
-#include <stdbool.h>
 #include <stdint.h>
 
 #include "fft_fir_coef.h"

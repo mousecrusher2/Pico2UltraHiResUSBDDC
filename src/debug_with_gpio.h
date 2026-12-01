@@ -8,7 +8,6 @@
 #ifndef DEBUG_WITH_GPIO_H_
 #define DEBUG_WITH_GPIO_H_
 
-#include <stdbool.h>
 #include <stdint.h>
 
 #define GPIO_FOR_DEBUG_0 (UINT8_C(2))

@@ -5,9 +5,7 @@
  * https://opensource.org/licenses/mit-license.php
  */
 
-#include <assert.h>
 #include <stdatomic.h>
-#include <stdbool.h>
 #include <stdint.h>
 
 #include <hardware/clocks.h>

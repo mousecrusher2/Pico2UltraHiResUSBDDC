@@ -7,9 +7,7 @@
 
 #include "transmit_to_dac.h"
 
-#include <assert.h>
 #include <stdatomic.h>
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>

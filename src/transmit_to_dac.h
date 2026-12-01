@@ -9,7 +9,6 @@
 #define TRANSMIT_TO_DAC_H_
 
 #include <stdatomic.h>
-#include <stdbool.h>
 #include <stdint.h>
 
 // 以下の関数は、Core1からだけ呼ぶ

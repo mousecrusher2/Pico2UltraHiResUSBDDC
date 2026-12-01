@@ -8,7 +8,6 @@
 #ifndef NONBLOCKING_I2C_H_
 #define NONBLOCKING_I2C_H_
 
-#include <stdbool.h>
 #include <stdint.h>
 
 #include <hardware/i2c.h>

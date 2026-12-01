@@ -8,7 +8,6 @@
 #ifndef ESS_SPECIFIC_H_
 #define ESS_SPECIFIC_H_
 
-#include <stdbool.h>
 #include <stdint.h>
 
 // ESS DAC Kind

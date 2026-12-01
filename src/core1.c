@@ -8,7 +8,6 @@
 #include "core1.h"
 
 #include <stdatomic.h>
-#include <stdbool.h>
 #include <stdint.h>
 
 #include <hardware/sync.h>

@@ -8,7 +8,6 @@
 #ifndef I2S_DMA_H_
 #define I2S_DMA_H_
 
-#include <stdbool.h>
 #include <stdint.h>
 
 #include <hardware/pio.h>

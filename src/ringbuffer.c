@@ -8,7 +8,6 @@
 #include "ringbuffer.h"
 
 #include <stdatomic.h>
-#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 

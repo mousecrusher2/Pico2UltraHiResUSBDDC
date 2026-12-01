@@ -8,7 +8,6 @@
 #include "debug_with_gpio.h"
 
 #include <stdatomic.h>
-#include <stdbool.h>
 #include <stdint.h>
 
 #include <pico/stdlib.h>

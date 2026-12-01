@@ -8,7 +8,6 @@
 #include "ess_specific.h"
 
 #include <math.h>
-#include <stdbool.h>
 #include <stdint.h>
 
 #include <hardware/i2c.h>

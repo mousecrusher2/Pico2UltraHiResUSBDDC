@@ -7,7 +7,6 @@
 
 #include "fft_fir_core1.h"
 
-#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
