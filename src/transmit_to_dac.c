@@ -352,8 +352,8 @@ void __not_in_flash_func(dma_tx_start)(void) {
                 uint32_t *tx_buf = dma_tx.data[wp].tx_buf;
                 uint32_t count = UINT32_C(0);
                 for (int32_t i = INT32_C(0); i < out_len; i++) {
-                    tx_buf[count++] = (uint32_t)float_to_int32(upsr_core1_Lch[i]);
-                    tx_buf[count++] = (uint32_t)float_to_int32(upsr_core1_Rch[i]);
+                    tx_buf[count++] = (uint32_t)float_to_int32_saturating(upsr_core1_Lch[i]);
+                    tx_buf[count++] = (uint32_t)float_to_int32_saturating(upsr_core1_Rch[i]);
                 }
 
                 dma_tx.data[wp].tx_size = count;

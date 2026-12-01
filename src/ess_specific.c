@@ -27,8 +27,8 @@ static inline uint8_t high_byte(int16_t value) {
     return (uint8_t)((uint16_t)value >> UINT16_C(8));
 }
 
-// int16_tで表せない値の変換は未定義動作なので、先に飽和させる
-static inline int16_t float_to_int16(float in) {
+// float型をint16_t型に飽和変換する int16_tで表せない値をそのまま変換するのは未定義動作
+static inline int16_t float_to_int16_saturating(float in) {
     return (int16_t)saturation_f32(in, 32767.0F, -32768.0F);
 }
 
@@ -576,10 +576,10 @@ void ess_dac_volume(void) {
                 float compen_c2 = ((float)ESS_THD_COMPEN_C2) * log10_vol;
                 float compen_c3 = ((float)ESS_THD_COMPEN_C3) * log10_vol;
                 i2cbuf[0] = UINT8_C(0x16); // THD Compensation start address
-                i2cbuf[1] = low_byte(float_to_int16(compen_c2));
-                i2cbuf[2] = high_byte(float_to_int16(compen_c2));
-                i2cbuf[3] = low_byte(float_to_int16(compen_c3));
-                i2cbuf[4] = high_byte(float_to_int16(compen_c3));
+                i2cbuf[1] = low_byte(float_to_int16_saturating(compen_c2));
+                i2cbuf[2] = high_byte(float_to_int16_saturating(compen_c2));
+                i2cbuf[3] = low_byte(float_to_int16_saturating(compen_c3));
+                i2cbuf[4] = high_byte(float_to_int16_saturating(compen_c3));
 
                 i2c_ringbuf_set_data(
                     I2C_PORT,
@@ -617,10 +617,10 @@ void ess_dac_volume(void) {
                 float log10_vol = log10f(vol * 10.0F);
                 float compen_c2 = ((float)ESS_THD_COMPEN_C2) * log10_vol;
                 float compen_c3 = ((float)ESS_THD_COMPEN_C3) * log10_vol;
-                uint8_t c2_l = low_byte(float_to_int16(compen_c2));
-                uint8_t c2_h = high_byte(float_to_int16(compen_c2));
-                uint8_t c3_l = low_byte(float_to_int16(compen_c3));
-                uint8_t c3_h = high_byte(float_to_int16(compen_c3));
+                uint8_t c2_l = low_byte(float_to_int16_saturating(compen_c2));
+                uint8_t c2_h = high_byte(float_to_int16_saturating(compen_c2));
+                uint8_t c3_l = low_byte(float_to_int16_saturating(compen_c3));
+                uint8_t c3_h = high_byte(float_to_int16_saturating(compen_c3));
                 i2cbuf[0] = UINT8_C(0x5B); // THD Compensation C2 start address
                 i2cbuf[1] = c2_l;
                 i2cbuf[2] = c2_h;
@@ -685,10 +685,10 @@ void ess_dac_volume(void) {
                 float log10_vol = log10f(vol * 10.0F);
                 float compen_c2 = ((float)ESS_THD_COMPEN_C2) * log10_vol;
                 float compen_c3 = ((float)ESS_THD_COMPEN_C3) * log10_vol;
-                uint8_t c2_l = low_byte(float_to_int16(compen_c2));
-                uint8_t c2_h = high_byte(float_to_int16(compen_c2));
-                uint8_t c3_l = low_byte(float_to_int16(compen_c3));
-                uint8_t c3_h = high_byte(float_to_int16(compen_c3));
+                uint8_t c2_l = low_byte(float_to_int16_saturating(compen_c2));
+                uint8_t c2_h = high_byte(float_to_int16_saturating(compen_c2));
+                uint8_t c3_l = low_byte(float_to_int16_saturating(compen_c3));
+                uint8_t c3_h = high_byte(float_to_int16_saturating(compen_c3));
 
                 i2cbuf[0] = UINT8_C(0x5B); // THD Compensation C2 start address
                 i2cbuf[1] = c2_l;
