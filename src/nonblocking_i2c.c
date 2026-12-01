@@ -75,17 +75,6 @@ void i2c_write_dma(
         return; // 不正なI2Cを指定したらreturnする
     }
 
-    atomic_store_explicit(&transferring_i2c_hw, hw, memory_order_relaxed);
-    atomic_store_explicit(&is_transferring_data, true, memory_order_relaxed);
-    // 割り込みを有効にする前に、割り込みが使うデータの書き込みを完了させる
-    atomic_signal_fence(memory_order_seq_cst);
-    hw->intr_mask |= I2C_IC_INTR_MASK_M_STOP_DET_BITS; // STOP_DET割り込みを有効化
-    hw->intr_mask |= I2C_IC_INTR_MASK_M_TX_EMPTY_BITS; // TX_EMPTY割り込みを有効化
-    hw->intr_mask |= I2C_IC_INTR_MASK_M_TX_ABRT_BITS; // TX_ABRT割り込みを有効化
-    irq_set_exclusive_handler(irq_num, i2c_irq_handler);
-    irq_set_enabled(irq_num, true);
-    irq_set_priority(irq_num, UINT8_C(0));
-
     // コマンドデータを作成
     for (uint32_t byte_ctr = UINT32_C(0); byte_ctr < len; byte_ctr++) {
         bool first = (byte_ctr == UINT32_C(0));
@@ -101,6 +90,18 @@ void i2c_write_dma(
     hw->tar = addr_7bit; // 7bitアドレス（左にシフトしない）
     hw->enable = UINT32_C(1);
 
+    atomic_store_explicit(&transferring_i2c_hw, hw, memory_order_relaxed);
+    atomic_store_explicit(&is_transferring_data, true, memory_order_relaxed);
+    // 割り込みを有効にする前に、割り込みが使うデータの書き込みを完了させる
+    atomic_signal_fence(memory_order_seq_cst);
+    // 送信FIFOはDMAがデータを入れるまで空なので、ここではTX_EMPTY割り込みを有効にしない
+    hw->clr_stop_det; // 前回までの割り込みフラグをクリア
+    hw->clr_tx_abrt;
+    hw->intr_mask = I2C_IC_INTR_MASK_M_STOP_DET_BITS | I2C_IC_INTR_MASK_M_TX_ABRT_BITS;
+    irq_set_exclusive_handler(irq_num, i2c_irq_handler);
+    irq_set_enabled(irq_num, true);
+    irq_set_priority(irq_num, UINT8_C(0));
+
     // DMAを開始する前に、コマンドデータの書き込みを完了させる
     __dmb();
 
@@ -113,6 +114,10 @@ void i2c_write_dma(
         len,
         true // 即開始
     );
+    if (nostop) {
+        // STOPを送らないときは、送信FIFOが空になったことで完了を判定する
+        hw->intr_mask |= I2C_IC_INTR_MASK_M_TX_EMPTY_BITS;
+    }
 
     // nostop means we are now at the end of a *message* but not the end of a *transfer*
     i2c->restart_on_next = nostop;
@@ -120,13 +125,26 @@ void i2c_write_dma(
 
 static void i2c_irq_handler(void) {
     i2c_hw_t *hw = atomic_load_explicit(&transferring_i2c_hw, memory_order_relaxed);
+    uint32_t status = hw->intr_stat;
+
+    if (status & I2C_IC_INTR_STAT_R_TX_ABRT_BITS) {
+        // クリアすると送信FIFOが使えるようになるので、残りのデータを送らないように先にDMAを止める
+        dma_channel_abort(dma_ch);
+        bool is_arbitration_lost = hw->tx_abrt_source & I2C_IC_TX_ABRT_SOURCE_ARB_LOST_BITS;
+        hw->clr_tx_abrt;
+        // 中止のときも自動でSTOPが送られるので、それを待つ(調停に負けたときは送られない)
+        if (!is_arbitration_lost && !(status & I2C_IC_INTR_STAT_R_STOP_DET_BITS)) {
+            hw->intr_mask = I2C_IC_INTR_MASK_M_STOP_DET_BITS;
+            return;
+        }
+    } else if (!(status & I2C_IC_INTR_STAT_R_STOP_DET_BITS) && dma_channel_is_busy(dma_ch)) {
+        // TX_EMPTYになっていても、DMAがすべてのデータを送るまでは完了ではない
+        return;
+    }
     hw->clr_stop_det; // STOP割り込みフラグをクリア
-    hw->clr_tx_abrt; // Abort割り込みフラグをクリア
 
     // I2Cの割り込み処理の割付を解除
-    hw->intr_mask &= ~I2C_IC_INTR_MASK_M_STOP_DET_BITS; // STOP_DET割り込みを無効化
-    hw->intr_mask &= ~I2C_IC_INTR_MASK_M_TX_EMPTY_BITS; // TX_EMPTY割り込みを無効化
-    hw->intr_mask &= ~I2C_IC_INTR_MASK_M_TX_ABRT_BITS; // TX_ABRT割り込みを無効化
+    hw->intr_mask = UINT32_C(0);
 
     if (hw == i2c0_hw) {
         irq_remove_handler(I2C0_IRQ, i2c_irq_handler);
