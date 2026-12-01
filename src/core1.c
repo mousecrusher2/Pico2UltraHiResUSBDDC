@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include <hardware/sync.h>
+#include <pico/multicore.h>
 #include <pico/stdlib.h>
 
 #include "common.h"
@@ -46,6 +47,9 @@ static alarm_pool_t *core1_wake_pool = NULL;
 static int64_t core1_wake_callback(__unused alarm_id_t id, __unused void *user_data) {
     return INT64_C(0);
 }
+
+// Core0が、Core1の起動に必要な初期化を終えたことを示す
+static atomic_bool is_core0_ready = false;
 
 // Core0からの停止要求と、Core1が停止していることを示す応答
 static atomic_bool pause_requested = false;
@@ -82,9 +86,11 @@ static void pause_if_requested(void) {
     atomic_store_explicit(&is_paused, false, memory_order_release);
 }
 
-_Noreturn void core1_main(void) {
-    // Core0がcore1_mainを起動するまでに行った初期化を見る
-    __dmb();
+_Noreturn static void core1_main(void) {
+    // Core0がcore1_launchより前に行った初期化を見る
+    while (!atomic_load_explicit(&is_core0_ready, memory_order_acquire)) {
+        tight_loop_contents();
+    }
 
     // I2S初期化
     init_i2s_interface();
@@ -130,4 +136,9 @@ _Noreturn void core1_main(void) {
             sleep_us(UINT64_C(5));
         }
     }
+}
+
+void core1_launch(void) {
+    atomic_store_explicit(&is_core0_ready, true, memory_order_release);
+    multicore_launch_core1(core1_main);
 }

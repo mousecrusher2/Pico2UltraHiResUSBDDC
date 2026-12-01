@@ -14,7 +14,6 @@
 #include <hardware/sync.h>
 #include <hardware/timer.h>
 #include <hardware/vreg.h>
-#include <pico/multicore.h>
 #include <pico/stdlib.h>
 
 #include "common.h"
@@ -231,9 +230,7 @@ int main(void) {
     add_repeating_timer_us(-TIMER0_US, core0_timer_callback, NULL, &timer0);
 
     // Core1を起動する Core1ではI2S出力処理をしている
-    // ここまでの初期化がCore1から見えることを保証する
-    __dmb();
-    multicore_launch_core1(core1_main);
+    core1_launch();
 
     // Activate DAC
     if (USE_ESS_DAC) {
