@@ -140,9 +140,6 @@ static constexpr uint16_t CORE0_UP_RATIO_MAX =
 static constexpr uint16_t CORE1_UP_RATIO_MAX =
     CORE1_UP_RATIO_HP > CORE1_UP_RATIO_LP ? CORE1_UP_RATIO_HP : CORE1_UP_RATIO_LP;
 
-// FIR Filter Type: LINEAR or MINIMUM (Unavailable)
-#define LINEAR
-
 // Core1 FIR Filter Mode
 static constexpr CORE1_FIR_MODE_TYPE CORE1_FIR_MODE = CORE1_FIR_MODE_POLYPHASE;
 
