@@ -15,9 +15,11 @@
 #include "ess_specific.h"
 #include "ringbuffer.h"
 
-#define CORE1_FIR_MODE_HALF_BAND (UINT32_C(0))
-#define CORE1_FIR_MODE_POLYPHASE (UINT32_C(1))
-#define CORE1_FIR_MODE_FFT (UINT32_C(2))
+typedef enum : uint8_t {
+    CORE1_FIR_MODE_HALF_BAND = 0,
+    CORE1_FIR_MODE_POLYPHASE = 1,
+    CORE1_FIR_MODE_FFT = 2,
+} CORE1_FIR_MODE_TYPE;
 
 // User Configurable ------------------------------------------------------------------
 
@@ -142,7 +144,7 @@ static constexpr uint16_t CORE1_UP_RATIO_MAX =
 #define LINEAR
 
 // Core1 FIR Filter Mode
-#define CORE1_FIR_MODE (CORE1_FIR_MODE_POLYPHASE)
+static constexpr CORE1_FIR_MODE_TYPE CORE1_FIR_MODE = CORE1_FIR_MODE_POLYPHASE;
 
 // DCDC Control
 static constexpr uint32_t DCDC_MODE_PIN = UINT32_C(23);

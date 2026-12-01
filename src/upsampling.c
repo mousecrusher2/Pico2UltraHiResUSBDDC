@@ -110,7 +110,6 @@ void clear_bq_filter_delay(void) {
     fft_fir_core1_reset();
 }
 
-#if CORE1_FIR_MODE == CORE1_FIR_MODE_POLYPHASE
 static void __not_in_flash_func(polyphase_interp2)(
     const CORE1_POLY_PROFILE *profile,
     const float *input,
@@ -149,7 +148,6 @@ static void __not_in_flash_func(polyphase_interp2)(
     }
     state->index = idx;
 }
-#endif
 
 uint32_t upsampling_core1_get_block_len(void) {
     uint16_t ratio = get_ratio_upsampling_core1();
@@ -165,15 +163,13 @@ uint32_t upsampling_core1_get_block_len(void) {
     if (freq_out == UINT32_C(1'536'000)) {
         return UINT32_C(0);
     }
-#if CORE1_FIR_MODE == CORE1_FIR_MODE_POLYPHASE
-    if (ratio == UINT16_C(2)) {
+    if (CORE1_FIR_MODE == CORE1_FIR_MODE_POLYPHASE && ratio == UINT16_C(2)) {
         return UINT32_C(0);
     }
-#elif CORE1_FIR_MODE == CORE1_FIR_MODE_HALF_BAND
-    if (ratio == UINT16_C(2) && freq_in >= UINT32_C(352'800)) {
+    if (CORE1_FIR_MODE == CORE1_FIR_MODE_HALF_BAND && ratio == UINT16_C(2)
+        && freq_in >= UINT32_C(352'800)) {
         return UINT32_C(0);
     }
-#endif
     const FFT_FIR_PROFILE *profile =
         fft_fir_core1_select_profile(freq_in, ratio, get_is_high_power_mode());
     if (profile == nullptr) {
@@ -368,8 +364,7 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
     }
 
     uint32_t freq_in = active_freq * get_ratio_upsampling_core0(active_freq);
-#if CORE1_FIR_MODE == CORE1_FIR_MODE_POLYPHASE
-    if (ratio == UINT16_C(2)) {
+    if (CORE1_FIR_MODE == CORE1_FIR_MODE_POLYPHASE && ratio == UINT16_C(2)) {
         const CORE1_POLY_PROFILE *profile = nullptr;
         switch (freq_in) {
             case UINT32_C(88'200):
@@ -408,12 +403,11 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
             polyphase_interp2(profile, in_R, out_R, length, &core1_poly_state_R);
             return length * UINT32_C(2);
         }
-    }
-#elif CORE1_FIR_MODE == CORE1_FIR_MODE_HALF_BAND
-    bool is_44k1_family =
-        (active_freq == UINT32_C(44'100) || active_freq == UINT32_C(88'200)
-            || active_freq == UINT32_C(176'400));
-    if (ratio == UINT16_C(2) && freq_in >= UINT32_C(352'800)) {
+    } else if (CORE1_FIR_MODE == CORE1_FIR_MODE_HALF_BAND && ratio == UINT16_C(2)
+               && freq_in >= UINT32_C(352'800)) {
+        bool is_44k1_family =
+            (active_freq == UINT32_C(44'100) || active_freq == UINT32_C(88'200)
+                || active_freq == UINT32_C(176'400));
         const float *hb_even =
             is_44k1_family ? fft_fir_halfband_even_44_hi : fft_fir_halfband_even_48_hi;
         float hb_center =
@@ -449,7 +443,6 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
         );
         return length * UINT32_C(2);
     }
-#endif
     const FFT_FIR_PROFILE *profile =
         fft_fir_core1_select_profile(freq_in, ratio, get_is_high_power_mode());
     if (profile == nullptr) {
