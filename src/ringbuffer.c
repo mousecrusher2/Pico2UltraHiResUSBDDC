@@ -87,7 +87,9 @@ bool __not_in_flash_func(ringbuf_write_array)(
     // 書き込みが終わってから、読み出し側に領域を渡す
     atomic_store_explicit(&ringbuffer->write_count, write_count + size, memory_order_release);
     // 読み出し側のコアがイベントを待っていれば起こす
-    __dsb();
-    __sev();
+    if (ringbuffer->is_reader_waiting_event) {
+        __dsb();
+        __sev();
+    }
     return true;
 }

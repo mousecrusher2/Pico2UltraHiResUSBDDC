@@ -52,6 +52,7 @@ RINGBUFFER buffer_ep = {
     .buffer_L = buffer_ep_data_L,
     .buffer_R = buffer_ep_data_R,
     .size_buffer = SIZE_EP_BUFFER,
+    .is_reader_waiting_event = false, // 読み出し側もCore0
 };
 
 // Core1転送用
@@ -61,6 +62,7 @@ RINGBUFFER buffer_upsr_data_0 = {
     .buffer_L = buffer_upsr_data_L,
     .buffer_R = buffer_upsr_data_R,
     .size_buffer = SIZE_UPSAMPLE_CORE0,
+    .is_reader_waiting_event = true,
 };
 
 // I2C ring buffer

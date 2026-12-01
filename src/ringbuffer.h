@@ -18,6 +18,7 @@ typedef struct {
     float *buffer_L;
     float *buffer_R;
     uint32_t size_buffer; // 2のべき乗
+    bool is_reader_waiting_event; // 読み出し側が別のコアで、イベントを待つ(WFE)ならtrue
     // 書き込んだ数と読み出した数 一周しても差は正しいので、0に戻さない
     _Atomic uint32_t write_count; // 書き込み側だけが書き換える
     _Atomic uint32_t read_count; // 読み出し側だけが書き換える
