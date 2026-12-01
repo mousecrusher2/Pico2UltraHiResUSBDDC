@@ -18,7 +18,7 @@
 //
 // データチャンネルがブロックをFIFOに送り、終わると制御チャンネルに連鎖する
 // 制御チャンネルは、次のブロックのアドレスをデータチャンネルのREAD_ADDR_TRIGに書き込む
-// 次のブロックがなければNULLを書き込むので、データチャンネルは起動せずに止まる
+// 次のブロックがなければnullptrを書き込むので、データチャンネルは起動せずに止まる
 //
 // 次のブロックは、制御チャンネルが前のブロックを渡し終えたときの割り込みが決める
 // 割り込みはi2s_dma_initを呼んだコアで動くので、以下の関数はすべて同じコアから呼ぶ
@@ -35,7 +35,7 @@ void i2s_dma_init(PIO pio, uint32_t sm);
 // 止まっている間に、FIFOをクリアしてから呼ぶ 長さは1以上SIZE_I2S_DMA_BLOCK以下にする
 void i2s_dma_prepare(uint32_t block_len);
 
-// データを書き込むブロックを返す 空きがないときはNULLを返す
+// データを書き込むブロックを返す 空きがないときはnullptrを返す
 // 書き込んだ後に、i2s_dma_submit_blockを呼ぶ
 uint32_t *i2s_dma_get_free_block(void);
 void i2s_dma_submit_block(void);

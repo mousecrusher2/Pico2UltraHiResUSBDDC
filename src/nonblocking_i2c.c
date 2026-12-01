@@ -8,7 +8,6 @@
 #include "nonblocking_i2c.h"
 
 #include <stdatomic.h>
-#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -50,7 +49,7 @@ void i2c_write_dma(
     uint32_t len,
     bool nostop
 ) {
-    if (len == UINT32_C(0) || len > SIZE_I2C_TRANSFER_MAX || data == NULL) {
+    if (len == UINT32_C(0) || len > SIZE_I2C_TRANSFER_MAX || data == nullptr) {
         return;
     }
 

@@ -90,7 +90,7 @@ static void clear_core1_halfband_state(void) {
 static void clear_core1_polyphase_state(void) {
     memset(&core1_poly_state_L, 0, sizeof(core1_poly_state_L));
     memset(&core1_poly_state_R, 0, sizeof(core1_poly_state_R));
-    core1_poly_profile_active = NULL;
+    core1_poly_profile_active = nullptr;
 }
 
 // BiQuad-IIRフィルタの遅延バッファをクリアする
@@ -176,7 +176,7 @@ uint32_t upsampling_core1_get_block_len(void) {
 #endif
     const FFT_FIR_PROFILE *profile =
         fft_fir_core1_select_profile(freq_in, ratio, get_is_high_power_mode());
-    if (profile == NULL) {
+    if (profile == nullptr) {
         return UINT32_C(0);
     }
 
@@ -235,7 +235,7 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
     if (stage1_ratio > UINT16_C(0)) {
         const FFT_FIR_PROFILE *profile_stage1 =
             fft_fir_core0_select_profile(active_freq, stage1_ratio, get_is_high_power_mode());
-        if (profile_stage1 == NULL) {
+        if (profile_stage1 == nullptr) {
             goto single_stage;
         }
 
@@ -313,7 +313,7 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
 
 single_stage:
     profile = fft_fir_core0_select_profile(active_freq, ratio, get_is_high_power_mode());
-    if (profile == NULL) {
+    if (profile == nullptr) {
         return;
     }
 
@@ -370,7 +370,7 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
     uint32_t freq_in = active_freq * get_ratio_upsampling_core0(active_freq);
 #if CORE1_FIR_MODE == CORE1_FIR_MODE_POLYPHASE
     if (ratio == UINT16_C(2)) {
-        const CORE1_POLY_PROFILE *profile = NULL;
+        const CORE1_POLY_PROFILE *profile = nullptr;
         switch (freq_in) {
             case UINT32_C(88200):
                 profile = get_is_high_power_mode() ? &core1_poly_in88200_to_176400_u2_hp
@@ -399,7 +399,7 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
             default:
                 break;
         }
-        if (profile != NULL) {
+        if (profile != nullptr) {
             if (core1_poly_profile_active != profile) {
                 clear_core1_polyphase_state();
                 core1_poly_profile_active = profile;
@@ -452,7 +452,7 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
 #endif
     const FFT_FIR_PROFILE *profile =
         fft_fir_core1_select_profile(freq_in, ratio, get_is_high_power_mode());
-    if (profile == NULL) {
+    if (profile == nullptr) {
         goto fallback_iir;
     }
 

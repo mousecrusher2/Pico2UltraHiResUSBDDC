@@ -60,7 +60,7 @@ static arm_rfft_fast_instance_f32 *fft_fir_get_rfft(uint16_t fft_len) {
             return &rfft_cache[i].inst;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 static void __not_in_flash_func(rfft_packed_mul_store)(
@@ -126,11 +126,11 @@ static void __not_in_flash_func(fft_fir_process_channel)(
     const float *h_tail = profile->h_tail_fft;
 
     arm_rfft_fast_instance_f32 *head_rfft = fft_fir_get_rfft(profile->head_fft_len);
-    arm_rfft_fast_instance_f32 *tail_rfft = NULL;
+    arm_rfft_fast_instance_f32 *tail_rfft = nullptr;
     if (tail_parts > UINT32_C(0)) {
         tail_rfft = fft_fir_get_rfft(profile->tail_fft_len);
     }
-    if (head_rfft == NULL || (tail_parts > UINT32_C(0) && tail_rfft == NULL)) {
+    if (head_rfft == nullptr || (tail_parts > UINT32_C(0) && tail_rfft == nullptr)) {
         return;
     }
 
@@ -388,7 +388,7 @@ fft_fir_core0_select_profile(uint32_t freq, uint16_t ratio, bool is_high_power) 
         default:
             break;
     }
-    return NULL;
+    return nullptr;
 }
 
 uint32_t __not_in_flash_func(fft_fir_core0_process_block)(
@@ -409,7 +409,7 @@ uint32_t __not_in_flash_func(fft_fir_core0_process_block_stage)(
     float *out_R,
     uint8_t stage
 ) {
-    if (profile == NULL) {
+    if (profile == nullptr) {
         return UINT32_C(0);
     }
 

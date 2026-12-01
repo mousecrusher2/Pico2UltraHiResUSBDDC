@@ -9,7 +9,6 @@
 
 #include <assert.h>
 #include <stdatomic.h>
-#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -368,7 +367,7 @@ const uint8_t *tud_descriptor_device_cb(void) {
 
 const uint8_t *tud_descriptor_configuration_cb(uint8_t index) {
     if (index != UINT8_C(0)) {
-        return NULL;
+        return nullptr;
     }
     return (const uint8_t *)&audio_device_config;
 }
@@ -388,7 +387,7 @@ const uint16_t *tud_descriptor_string_cb(uint8_t index, __unused uint16_t langid
             length++;
         }
     } else {
-        return NULL;
+        return nullptr;
     }
 
     descriptor[0] = (uint16_t)(((uint32_t)DTYPE_String << UINT32_C(8))
@@ -785,7 +784,7 @@ const usbd_class_driver_t *usbd_app_driver_get_cb(uint8_t *driver_count) {
         .control_xfer_cb = audio_driver_control_xfer_cb,
         .xfer_cb = audio_driver_xfer_cb,
         .xfer_isr = audio_driver_xfer_isr,
-        .sof = NULL,
+        .sof = nullptr,
     };
     *driver_count = UINT8_C(1);
     return &audio_driver;

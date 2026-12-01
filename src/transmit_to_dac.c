@@ -8,7 +8,6 @@
 #include "transmit_to_dac.h"
 
 #include <stdatomic.h>
-#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -127,7 +126,7 @@ static void set_block_len(void) {
 // 空いているブロックか入力がないときは、何もせずにfalseを返す
 static bool __not_in_flash_func(submit_block)(uint32_t in_len) {
     uint32_t *block = i2s_dma_get_free_block();
-    if (block == NULL) {
+    if (block == nullptr) {
         return false;
     }
     if (!ringbuf_read_array(from_core0_Lch, from_core0_Rch, in_len, &buffer_upsr_data_0)) {

@@ -92,7 +92,7 @@ static void core0_timer_set_period(uint32_t period_us) {
     uint32_t save = save_and_disable_interrupts();
     core0_timer_period_us = period_us;
     cancel_repeating_timer(&timer0);
-    add_repeating_timer_us(-(int64_t)core0_timer_period_us, core0_timer_callback, NULL, &timer0);
+    add_repeating_timer_us(-(int64_t)core0_timer_period_us, core0_timer_callback, nullptr, &timer0);
     restore_interrupts(save);
 }
 
@@ -227,7 +227,7 @@ int main(void) {
     init_upsampling_filter();
 
     // Core0の__wfi()復帰用Timer割り込みをアタッチする
-    add_repeating_timer_us(-TIMER0_US, core0_timer_callback, NULL, &timer0);
+    add_repeating_timer_us(-TIMER0_US, core0_timer_callback, nullptr, &timer0);
 
     // Core1を起動する Core1ではI2S出力処理をしている
     core1_launch();

@@ -8,7 +8,6 @@
 #include "i2s_dma.h"
 
 #include <stdatomic.h>
-#include <stddef.h>
 #include <stdint.h>
 
 #include <hardware/dma.h>
@@ -37,7 +36,7 @@ static dma_channel_config data_config;
 static dma_channel_config ctrl_config;
 
 // データチャンネルが次に送るブロック 制御チャンネルが読む
-// 止まっているときはNULL
+// 止まっているときはnullptr
 static _Atomic(const uint32_t *) next_block;
 static_assert(sizeof(next_block) == sizeof(uint32_t), "next_block must be a single DMA word");
 
@@ -54,7 +53,7 @@ static inline uint32_t *get_block(uint32_t count) {
     return blocks[count % DEPTH_DMA_TX_BUFFER];
 }
 
-// 制御チャンネルがnext_blockを渡し終えたときと、データチャンネルがNULLを受け取って止まったときに呼ばれる
+// 制御チャンネルがnext_blockを渡し終えたときと、データチャンネルがnullptrを受け取って止まったときに呼ばれる
 // 渡したブロックを送り終える前に、その次のブロックをnext_blockに書き込む
 // 間に合わなければ同じブロックがもう一度送られるが、送信中のブロックを空きと誤解することはない
 static void __not_in_flash_func(i2s_dma_irq_handler)(void) {
@@ -68,8 +67,8 @@ static void __not_in_flash_func(i2s_dma_irq_handler)(void) {
         if (!is_handed) {
             return;
         }
-        // NULLを渡したときは、データチャンネルの割り込みで処理する
-        if (atomic_load_explicit(&next_block, memory_order_relaxed) == NULL) {
+        // nullptrを渡したときは、データチャンネルの割り込みで処理する
+        if (atomic_load_explicit(&next_block, memory_order_relaxed) == nullptr) {
             dma_channel_acknowledge_irq0(ctrl_ch);
             return;
         }
@@ -81,7 +80,7 @@ static void __not_in_flash_func(i2s_dma_irq_handler)(void) {
     uint32_t released = is_stopped ? assigned : assigned - UINT32_C(1);
     atomic_store_explicit(&released_count, released, memory_order_release);
 
-    const uint32_t *next = NULL;
+    const uint32_t *next = nullptr;
     if (assigned != atomic_load_explicit(&submitted_count, memory_order_acquire)) {
         next = get_block(assigned);
         atomic_store_explicit(&assigned_count, assigned + UINT32_C(1), memory_order_relaxed);
@@ -91,7 +90,7 @@ static void __not_in_flash_func(i2s_dma_irq_handler)(void) {
 
     // ここまでにnext_blockがもう一度渡されていれば、その割り込みも合わせて消す
     // 渡されたのが書き換えた後のブロックのときは、次も同じブロックが送られるが、空きにはしないので安全
-    // NULLが渡されたときは、データチャンネルの割り込みが残るので、止まったことは失われない
+    // nullptrが渡されたときは、データチャンネルの割り込みが残るので、止まったことは失われない
     while (dma_channel_is_busy(ctrl_ch)) {
         tight_loop_contents();
     }
@@ -99,7 +98,7 @@ static void __not_in_flash_func(i2s_dma_irq_handler)(void) {
 
     if (is_stopped) {
         dma_channel_acknowledge_irq0(data_ch);
-        if (next != NULL) {
+        if (next != nullptr) {
             dma_channel_start(ctrl_ch);
         } else {
             atomic_store_explicit(&is_running, false, memory_order_release);
@@ -117,13 +116,13 @@ void i2s_dma_init(PIO pio, uint32_t sm) {
     channel_config_set_write_increment(&data_config, false);
     channel_config_set_dreq(&data_config, pio_get_dreq(pio, sm, true));
     channel_config_set_chain_to(&data_config, ctrl_ch);
-    // ブロックを送り終えたときではなく、NULLを受け取ったときに割り込みを起こす
+    // ブロックを送り終えたときではなく、nullptrを受け取ったときに割り込みを起こす
     channel_config_set_irq_quiet(&data_config, true);
     dma_channel_configure(
         data_ch,
         &data_config,
         &pio->txf[sm],
-        NULL, // 制御チャンネルが書き込む
+        nullptr, // 制御チャンネルが書き込む
         UINT32_C(0), // i2s_dma_prepareで設定する
         false
     );
@@ -154,7 +153,7 @@ void i2s_dma_prepare(uint32_t block_len) {
 
 uint32_t *__not_in_flash_func(i2s_dma_get_free_block)(void) {
     if (i2s_dma_get_pending() >= DEPTH_DMA_TX_BUFFER) {
-        return NULL;
+        return nullptr;
     }
     return get_block(atomic_load_explicit(&submitted_count, memory_order_relaxed));
 }
@@ -175,7 +174,7 @@ uint32_t __not_in_flash_func(i2s_dma_get_pending)(void) {
 void __not_in_flash_func(i2s_dma_start)(void) {
     atomic_store_explicit(&is_running, true, memory_order_relaxed);
     __dmb();
-    // next_blockはNULLなのでまだ何も送られないが、データチャンネルの割り込みが最初のブロックを渡す
+    // next_blockはnullptrなのでまだ何も送られないが、データチャンネルの割り込みが最初のブロックを渡す
     dma_channel_start(ctrl_ch);
 }
 
@@ -214,7 +213,7 @@ void i2s_dma_abort(void) {
     uint32_t submitted = atomic_load_explicit(&submitted_count, memory_order_relaxed);
     atomic_store_explicit(&assigned_count, submitted, memory_order_relaxed);
     atomic_store_explicit(&released_count, submitted, memory_order_relaxed);
-    atomic_store_explicit(&next_block, NULL, memory_order_relaxed);
+    atomic_store_explicit(&next_block, nullptr, memory_order_relaxed);
     atomic_store_explicit(&is_running, false, memory_order_relaxed);
 
     dma_channel_set_config(data_ch, &data_config, false);
