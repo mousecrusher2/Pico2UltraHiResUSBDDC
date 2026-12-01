@@ -67,7 +67,7 @@ USB経由で入力された2ch PCMオーディオ信号に対し、高品質な�
   - Core0:FIRよる 8x 拡張
   - Core1:FIRによる 2x 拡張, またはBiQuad-IIR による 4x 拡張
 - **USB制御**
-  - LUFAベースの USB Audio Class 実装
+  - TinyUSB + 独自クラスドライバによる USB Audio Class 実装（ディスクリプタの定義は LUFA のものを使用）
 - **タイミング制御**
   - timer 割り込み + バッファレートに応じたフィードバック制御
 
@@ -78,6 +78,7 @@ USB経由で入力された2ch PCMオーディオ信号に対し、高品質な�
 1. VisualStudioCode上でRaspbarryPiPico拡張機能をインストール・有効化してください
 2. 本リポジトリをクローンしてください
 3. VisualStudioCodeにてCompileを行ってください (コンパイルしたファイルはbuildディレクトリに生成されます)
+   初回はTinyUSBをGitHubから取得するため、ネットワーク接続とGitが必要です
 4. RaspberryPiPico2のBOOTSELボタンを押しながらRaspberryPiPico2をPCに接続してください
 5. 書き込みが完了すると自動的にOS標準のUSBオーディオデバイスとして認識されます
 

@@ -23,7 +23,7 @@ typedef struct I2C_RB_DATA {
     bool nostop;
 } I2C_RB_DATA;
 
-// USBの割り込みとメインループの両方が書き込むので、割り込みを禁止して読み書きする
+// Core0のメインループだけが読み書きする
 typedef struct RB_I2C {
     uint32_t write_point;
     uint32_t read_point;

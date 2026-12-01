@@ -1,6 +1,6 @@
 # Generated Cmake Pico project file
 
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.14)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
@@ -32,9 +32,15 @@ include(pico_sdk_import.cmake)
 
 project(Pico2UltraHiResUSBDDC C CXX ASM)
 
-# 同梱のpico-extrasを使う (pico_sdk_init()より前に追加する必要がある)
-# pico-extras自身がビルドディレクトリのpico_extrasに出力するため、出力先を揃える
-add_subdirectory(external/pico-extras pico_extras)
+# SDKに同梱されている版ではなく、最新のTinyUSBを使う (pico_sdk_init()より前に設定する必要がある)
+include(FetchContent)
+FetchContent_Declare(tinyusb
+        GIT_REPOSITORY https://github.com/hathach/tinyusb.git
+        GIT_TAG dae3f9a366bfcddbf9dcf1b48d7500286a849539 # 0.21.0
+        GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(tinyusb)
+set(PICO_TINYUSB_PATH ${tinyusb_SOURCE_DIR})
 
 # Initialise the Raspberry Pi Pico SDK
 pico_sdk_init()
@@ -64,6 +70,7 @@ add_executable(Pico2UltraHiResUSBDDC
         src/main.c
         src/general_func.c
         src/usb_device_control.c
+        src/usb_audio_packet.c
         src/core1.c
         src/i2s_pio_interface.c
         src/transmit_to_dac.c
@@ -91,33 +98,21 @@ pico_generate_pio_header(Pico2UltraHiResUSBDDC ${CMAKE_CURRENT_LIST_DIR}/src/i2s
 #pico_enable_stdio_usb(Pico2UltraHiResUSBDDC 0)
 
 # 外部のヘッダの警告を抑えるため、SYSTEMにする
-# pico-extrasとpico_atomic(stdatomic.h)はリンクで-Iに追加されるが、-isystemにもあれば-Iは無視される
+# TinyUSBとpico_atomic(stdatomic.h)はリンクで-Iに追加されるが、-isystemにもあれば-Iは無視される
 target_include_directories(Pico2UltraHiResUSBDDC SYSTEM PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/external # lufa/AudioClassCommon.h
         ${CMAKE_CURRENT_LIST_DIR}/external/CMSIS/Core/Include
         ${CMAKE_CURRENT_LIST_DIR}/external/CMSIS/DSP/Include
-        ${CMAKE_CURRENT_LIST_DIR}/external/pico-extras/src/rp2_common/usb_device/include
+        ${PICO_TINYUSB_PATH}/src
         ${PICO_SDK_PATH}/src/rp2_common/pico_atomic/include
 )
 
-target_compile_definitions(Pico2UltraHiResUSBDDC PRIVATE
-        # ours are zero based, so say so
-        PICO_USBDEV_USE_ZERO_BASED_INTERFACES=1
-
-        # 使っているエンドポイント(0~2)に合わせる
-        # 存在しないエンドポイントへの要求で、usb_deviceが未登録のNULLを参照するのを防ぐ
-        PICO_USBDEV_MAX_ENDPOINTS=3
-
-        # need large descriptor
-        PICO_USBDEV_MAX_DESCRIPTOR_SIZE=256
-
-        PICO_USBDEV_ISOCHRONOUS_BUFFER_STRIDE_TYPE=3
-        PICO_USBDEV_ENABLE_DEBUG_TRACE
-)
+# TinyUSBのソースがtusb_config.hをインクルードする
+target_include_directories(Pico2UltraHiResUSBDDC PRIVATE src)
 
 target_compile_options(Pico2UltraHiResUSBDDC PRIVATE -Wall -Wextra)
 
-# SDK、pico-extras、CMSISのソースも同じターゲットでビルドされるため、追加の警告はsrcだけに付ける
+# SDK、TinyUSB、CMSISのソースも同じターゲットでビルドされるため、追加の警告はsrcだけに付ける
 get_target_property(OWN_SOURCES Pico2UltraHiResUSBDDC SOURCES)
 list(FILTER OWN_SOURCES INCLUDE REGEX "^src/.*[.]c$")
 set_property(SOURCE ${OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
@@ -155,21 +150,27 @@ set_property(SOURCE ${OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
 
 # 外部のソースにある、srcでは直せない未定義動作
 # - SDKのpico_timeなどは、割り込みと共有する変数をvolatileにしている(そのまま使う)
-# - CMSISとpico-extrasには、別の型のポインタで読み書きするstrict aliasing違反がある
+# - TinyUSBは、割り込みと共有する変数をvolatileにしているか、そのまま読み書きしている(そのまま使う)
+# - CMSISとTinyUSBには、別の型のポインタで読み書きするstrict aliasing違反がある
 #   (-fno-strict-aliasingで定義された動作にする)
 # LTOでも、このソースの関数がインライン展開された関数に引き継がれる
 set_property(SOURCE
         external/CMSIS/DSP/Source/TransformFunctions/arm_bitreversal2.c
         external/CMSIS/DSP/Source/TransformFunctions/arm_cfft_f32.c
-        ${CMAKE_CURRENT_LIST_DIR}/external/pico-extras/src/rp2_common/usb_device/usb_device.c
-        ${CMAKE_CURRENT_LIST_DIR}/external/pico-extras/src/rp2_common/usb_device/usb_stream_helper.c
+        ${PICO_TINYUSB_PATH}/src/portable/raspberrypi/rp2040/dcd_rp2040.c
+        ${PICO_TINYUSB_PATH}/src/portable/raspberrypi/rp2040/rp2040_usb.c
         APPEND PROPERTY COMPILE_OPTIONS -fno-strict-aliasing
+)
+
+# TinyUSBのクラスドライバを1つも使わないと、個数との比較が常に偽になる
+set_property(SOURCE ${PICO_TINYUSB_PATH}/src/device/usbd.c
+        APPEND PROPERTY COMPILE_OPTIONS -Wno-type-limits
 )
 
 target_link_libraries(Pico2UltraHiResUSBDDC PRIVATE
         pico_stdlib
         pico_multicore
-        usb_device
+        tinyusb_device
         hardware_clocks
         hardware_dma
         hardware_i2c

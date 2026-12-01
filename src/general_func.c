@@ -6,6 +6,7 @@
  */
 
 #include <math.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -111,18 +112,18 @@ void setup_I2C(void) {
 }
 
 void volume_control(void) {
+    float volume = 0.0F;
     if (!audio_state.mute) {
         if (ENABLE_ESS_DAC_VOLUME) {
-            audio_state.vol_float = 1.0F;
+            volume = 1.0F;
             ess_dac_volume();
         } else {
-            audio_state.vol_float = saturation_f32(
+            volume = saturation_f32(
                 powf(10.0F, (float)audio_state.acq_volume / (float)VOLUME_RESOLUTION / 20.0F),
                 1.0F,
                 0.0F
             );
         }
-    } else {
-        audio_state.vol_float = 0.0F;
     }
+    atomic_store_explicit(&audio_state.vol_float, volume, memory_order_relaxed);
 }

@@ -158,23 +158,17 @@ static void i2c_irq_handler(void) {
 
 // ---------------------- ring buffer ----------------------
 void clear_i2c_ringbuffer(I2C_RINGBUFFER *ringbuffer) {
-    uint32_t save = save_and_disable_interrupts();
     ringbuffer->write_point = UINT32_C(0);
     ringbuffer->read_point = UINT32_C(0);
     ringbuffer->size_using = UINT32_C(0);
-    restore_interrupts(save);
 }
 
 uint32_t i2c_ringbuf_get_size_using(const I2C_RINGBUFFER *ringbuffer) {
-    uint32_t save = save_and_disable_interrupts();
-    uint32_t size_using = ringbuffer->size_using;
-    restore_interrupts(save);
-    return size_using;
+    return ringbuffer->size_using;
 }
 
 // 空きがないときは、何も書き込まずにfalseを返す
 bool i2c_ringbuf_write(const I2C_RB_DATA *input, I2C_RINGBUFFER *ringbuffer) {
-    uint32_t save = save_and_disable_interrupts();
     bool has_space = ringbuffer->size_using < SIZE_I2C_RINGBUFFER;
     if (has_space) {
         ringbuffer->buffer[ringbuffer->write_point] = *input;
@@ -184,13 +178,11 @@ bool i2c_ringbuf_write(const I2C_RB_DATA *input, I2C_RINGBUFFER *ringbuffer) {
         }
         ringbuffer->size_using++;
     }
-    restore_interrupts(save);
     return has_space;
 }
 
 // データがないときは、何も読み出さずにfalseを返す
 bool i2c_ringbuf_read(I2C_RB_DATA *output, I2C_RINGBUFFER *ringbuffer) {
-    uint32_t save = save_and_disable_interrupts();
     bool has_data = ringbuffer->size_using > UINT32_C(0);
     if (has_data) {
         *output = ringbuffer->buffer[ringbuffer->read_point];
@@ -200,7 +192,6 @@ bool i2c_ringbuf_read(I2C_RB_DATA *output, I2C_RINGBUFFER *ringbuffer) {
         }
         ringbuffer->size_using--;
     }
-    restore_interrupts(save);
     return has_data;
 }
 

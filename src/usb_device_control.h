@@ -10,4 +10,7 @@
 
 void usb_sound_card_init(void);
 
+// ホストからの要求を処理する Core0のメインループから繰り返し呼ぶ
+void usb_sound_card_task(void);
+
 #endif /* USB_DEVICE_CONTROL_H_ */

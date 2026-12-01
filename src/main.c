@@ -121,7 +121,7 @@ static void change_audio_config(uint32_t freq, bool is_high_power) {
     core1_resume();
 }
 
-// 割り込みで受け付けた要求と、定期的な処理を行う
+// ホストから受け付けた要求の反映と、定期的な処理を行う
 static void core0_housekeeping(void) {
     // ホストから要求された周波数に切り替える
     uint32_t requested_freq = atomic_load_explicit(&audio_state.freq, memory_order_relaxed);
@@ -201,7 +201,7 @@ int main(void) {
 
     // オーディオステータス初期化
     atomic_store_explicit(&audio_state.freq, AUDIO_INITIAL_FREQ, memory_order_relaxed);
-    audio_state.bit_depth = UINT32_C(16);
+    atomic_store_explicit(&audio_state.bit_depth, UINT32_C(16), memory_order_relaxed);
     audio_state.mute = false;
 
     // パワーモード切り替え用
@@ -244,14 +244,15 @@ int main(void) {
         clear_i2c_ringbuffer(&i2c_ringbuffer0);
     }
 
+    // ホストからの要求に遅れずに応答できるように、初期化したらすぐにメインループに入る
     usb_sound_card_init();
-    sleep_ms(UINT32_C(100));
 
     // watchdog_enable(50, 1);
 
     while (true) {
         // watchdog_update();
 
+        usb_sound_card_task();
         core0_housekeeping();
 
         // Idle clock-down state machine (HIGH_POWER mode only).

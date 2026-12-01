@@ -199,13 +199,13 @@
 #define I2C_ESS_DAC_TRANSFER_INTERVAL_USEC (INT64_C(90))
 
 typedef struct {
-    // 周波数系列軸・倍率軸用(既存) ホストが要求した周波数で、USBの割り込みで書き換える
-    _Atomic uint32_t freq;
-    // 以下はUSBの割り込みだけが読み書きする(USBを開始するまではmainで初期化する)
-    uint32_t bit_depth; // ビット深度軸用(追加)
+    // 以下はCore0のメインループだけが書き換え、USBの割り込みも読み出す
+    _Atomic uint32_t freq; // 周波数系列軸・倍率軸用(既存) ホストが要求した周波数
+    _Atomic uint32_t bit_depth; // ビット深度軸用(追加)
+    _Atomic float vol_float;
+    // 以下はCore0のメインループだけが読み書きする
     int16_t now_volume;
     int16_t acq_volume;
-    float vol_float;
     int16_t vol_mul;
     uint32_t vol_shift;
     bool mute;
