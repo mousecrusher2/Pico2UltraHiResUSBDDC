@@ -74,6 +74,9 @@ static inline void clear_dma_ch_state(void) {
 
 static void dma_stop_and_clear(void) {
     // DMAを強制停止
+    // TODO: RP2350-E5の対処
+    // 互いにチェーンしているので、中止する前に両方のチャンネルのENを落とさないと、
+    // 中止したチャンネルが再び起動することがある(dma_channel_abortの説明を参照)
     for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
         dma_channel_abort(dma_ch[i]);
     }
