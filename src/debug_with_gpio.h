@@ -39,6 +39,7 @@ typedef union value2gpio {
     } gpio;
 } value2gpio;
 
+// 信号の間隔をclk_sysのクロック数で設定する
 void gpio_out_set_offtime(uint32_t offtime_);
 void initialize_gpio_debugging(uint8_t gpio0, uint8_t gpio1, uint8_t gpio2, uint8_t gpio3);
 void gpio_toggle(uint8_t gpio);

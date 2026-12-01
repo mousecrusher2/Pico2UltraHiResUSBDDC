@@ -14,7 +14,8 @@
 #include <pico/stdlib.h>
 
 static uint8_t gpio_assignment[4] = {UINT8_C(0)};
-static _Atomic uint32_t offtime = UINT32_C(10);
+// 信号の間隔(clk_sysのクロック数)
+static _Atomic uint32_t offtime = UINT32_C(80);
 
 void gpio_out_set_offtime(uint32_t offtime_) {
     atomic_store_explicit(&offtime, offtime_, memory_order_relaxed);
@@ -41,11 +42,7 @@ void gpio_toggle(uint8_t gpio) {
 }
 
 static void gpio_offtime(void) {
-    // 空のループが最適化で消えないように、volatileにする(ほかの処理とは共有しない)
-    volatile uint32_t offtime_buffer = atomic_load_explicit(&offtime, memory_order_relaxed);
-    while (offtime_buffer--) {
-        tight_loop_contents();
-    }
+    busy_wait_at_least_cycles(atomic_load_explicit(&offtime, memory_order_relaxed));
 }
 
 void uint8_to_single_gpio(uint8_t gpio, uint8_t in_value) {
