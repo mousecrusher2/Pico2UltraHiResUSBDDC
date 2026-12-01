@@ -18,36 +18,6 @@
 #include "common.h"
 #include "transmit_to_dac.h"
 
-// Core1 wake-up alarm pool.
-//
-// IMPORTANT (why a dedicated pool is required):
-// The default alarm pool is backed by hardware alarm 0 (TIMER_IRQ_0). Its
-// handler dispatch and irq_set_enabled() live on whichever core created it
-// (Core0 here, via timer0), and irq_set_enabled() only affects the CALLING
-// core's NVIC on RP2350. A timer on the default pool therefore dispatches on
-// Core0 and NEVER wakes Core1 from WFI (this was the original failure: Core1
-// slept forever, DMA starved, no I2S output).
-//
-// Fix: create a dedicated pool on an otherwise-unused hardware alarm (2 ->
-// TIMER_IRQ_2) WHILE RUNNING ON CORE1. irq_add_shared_handler/irq_set_enabled
-// then take effect in Core1's NVIC, so the callback runs on Core1 and WFI is
-// released.
-//
-// The wake source is a ONE-SHOT alarm armed just before each WFI, so the poll
-// period can vary by state:
-//   - output quiesced (stopped/idle): CORE1_WFI_IDLE_US (1ms)
-//   - playing but nothing to submit (TX ring full): CORE1_WFI_PLAY_US (250us)
-//     (DMA completion is polled, not IRQ-driven, so we must keep waking
-//      promptly to re-arm DMA; 250us is far below one 2ms chunk => safe)
-#define CORE1_WAKE_ALARM (UINT32_C(2))
-static alarm_pool_t *core1_wake_pool = NULL;
-
-// One-shot wake callback: does nothing but generate the Core1 TIMER_IRQ_2
-// event that releases __wfi(). Returning 0 => alarm does not repeat.
-static int64_t core1_wake_callback(__unused alarm_id_t id, __unused void *user_data) {
-    return INT64_C(0);
-}
-
 // Core0が、Core1の起動に必要な初期化を終えたことを示す
 static atomic_bool is_core0_ready = false;
 
@@ -57,6 +27,9 @@ static atomic_bool is_paused = false;
 
 void core1_pause(void) {
     atomic_store_explicit(&pause_requested, true, memory_order_release);
+    // Core1がイベントを待っていれば起こす
+    __dsb();
+    __sev();
     while (!atomic_load_explicit(&is_paused, memory_order_acquire)) {
         tight_loop_contents();
     }
@@ -93,10 +66,6 @@ _Noreturn static void core1_main(void) {
     // I2S初期化
     init_i2s_interface();
 
-    if (ENABLE_LOW_POWER_IDLE_CORE1) {
-        core1_wake_pool = alarm_pool_create(CORE1_WAKE_ALARM, UINT32_C(1));
-    }
-
     while (true) {
         pause_if_requested();
 
@@ -107,24 +76,10 @@ _Noreturn static void core1_main(void) {
         if (TEST_MODE) {
             gpio_put(TEST_PIN2, false);
         }
-        if (has_more_work) {
-            continue;
-        }
-
-        if (ENABLE_LOW_POWER_IDLE_CORE1 && core1_wake_pool) {
-            // The DMA IRQ also wakes Core1, so the alarm is only needed to notice new data.
-            bool is_playing = atomic_load_explicit(&enable_output, memory_order_relaxed);
-            uint64_t poll_us = is_playing ? CORE1_WFI_PLAY_US : CORE1_WFI_IDLE_US;
-            alarm_pool_add_alarm_at(
-                core1_wake_pool,
-                delayed_by_us(get_absolute_time(), poll_us),
-                core1_wake_callback,
-                NULL,
-                true
-            );
-            __wfi();
-        } else {
-            sleep_us(UINT64_C(5));
+        // DMAの割り込みか、Core0からのイベントを待つ
+        // イベントは記憶されるので、待ち始める前に起きていれば、すぐに次の処理に進む
+        if (ENABLE_LOW_POWER_IDLE_CORE1 && !has_more_work) {
+            __wfe();
         }
     }
 }

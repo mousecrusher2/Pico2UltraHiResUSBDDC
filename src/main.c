@@ -334,7 +334,7 @@ int main(void) {
             last_audio_time_us = time_us_64();
         }
 
-        // Dynamic WFI poll period for Core0 (same idea as Core1):
+        // Dynamic WFI poll period for Core0:
         //   playing (recent packets) -> CORE0_WFI_PLAY_US (250us)
         //   idle (no recent packets) -> CORE0_WFI_IDLE_US (1ms)
         if (ENABLE_LOW_POWER_IDLE_CORE0) {

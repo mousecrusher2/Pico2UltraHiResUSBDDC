@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <hardware/sync.h>
 #include <pico.h>
 
 int32_t __not_in_flash_func(get_size_using)(const RINGBUFFER *ringbuffer) {
@@ -85,5 +86,8 @@ bool __not_in_flash_func(ringbuf_write_array)(
 
     // 書き込みが終わってから、読み出し側に領域を渡す
     atomic_store_explicit(&ringbuffer->write_count, write_count + size, memory_order_release);
+    // 読み出し側のコアがイベントを待っていれば起こす
+    __dsb();
+    __sev();
     return true;
 }
