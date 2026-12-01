@@ -34,5 +34,8 @@ ExtraArgs:
   - -Wconditional-uninitialized
   - -Wimplicit-fallthrough
   - -Wimplicit-int-enum-cast
+RemovedArgs:
+  # GCCにしかないオプションを取り除く
+  - -ffp-int-builtin-inexact
 CheckOptions:
   bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true

@@ -570,7 +570,7 @@ static void apply_set_current(const tusb_control_request_t *request) {
         switch (request->wValue >> UINT16_C(8)) {
             case FEATURE_MUTE_CONTROL: {
                 audio_state.mute = control_data[0];
-                if (audio_state.mute == true) {
+                if (audio_state.mute) {
                     volume_control(); // ミュート状態にするために音量制御関数を呼び出す
                 }
                 break;

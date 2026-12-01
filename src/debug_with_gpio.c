@@ -34,7 +34,7 @@ void initialize_gpio_debugging(uint8_t gpio0, uint8_t gpio1, uint8_t gpio2, uint
 }
 
 void gpio_toggle(uint8_t gpio) {
-    if (gpio_get(gpio) == false) {
+    if (!gpio_get(gpio)) {
         gpio_put(gpio, true);
     } else {
         gpio_put(gpio, false);
