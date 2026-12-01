@@ -171,12 +171,19 @@ static void start_output(void) {
     i2s_dma_start();
 }
 
-bool __not_in_flash_func(transmit_to_dac_task)(void) {
+// 溜まっているデータを、1ブロックに足りなくてもDMAに渡す データがないときはfalseを返す
+static bool __not_in_flash_func(submit_remaining)(void) {
     int32_t length = get_size_using(&buffer_upsr_data_0);
+    if (length <= INT32_C(0)) {
+        return false;
+    }
+    return submit_block((uint32_t)length < block_in_len ? (uint32_t)length : block_in_len);
+}
 
+bool __not_in_flash_func(transmit_to_dac_task)(void) {
     if (!atomic_load_explicit(&enable_output, memory_order_relaxed)) {
         // バッファに規定量以上のデータが溜まってから出力開始
-        if (length <= SIZE_BUFFER_FB_THRESHOLD) {
+        if (get_size_using(&buffer_upsr_data_0) <= SIZE_BUFFER_FB_THRESHOLD) {
             return false;
         }
         start_output();
@@ -184,23 +191,19 @@ bool __not_in_flash_func(transmit_to_dac_task)(void) {
     }
 
     if (!i2s_dma_is_running()) {
-        // 入ってくるデータが枯渇し、すべてのデータを送信完了したので出力停止
-        if (i2s_dma_get_pending() == UINT32_C(0)) {
+        // 1ブロックに足りないデータは、途中に無音が入らないように、DMAが止まるまで続きを待ってから送る
+        // 止まったことを確かめてから水位を読むので、それまでに届いたデータを残して停止することはない
+        if (i2s_dma_get_pending() == UINT32_C(0) && !submit_remaining()) {
+            // 入ってくるデータが枯渇し、すべてのデータを送信完了したので出力停止
             atomic_store_explicit(&enable_output, false, memory_order_release);
             return true;
         }
-        // DMAが止まってから渡したブロックを送る
+        // 今渡したブロックか、DMAが止まってから渡したブロックを送る
         i2s_dma_start();
+        return true;
     }
 
-    if (length >= (int32_t)block_in_len) {
-        return submit_block(block_in_len);
-    }
-    // 1ブロックに足りないデータは、最後のブロックの送信が始まるまで、続きが届くのを待つ
-    if (length > INT32_C(0) && i2s_dma_get_pending() <= UINT32_C(1)) {
-        return submit_block((uint32_t)length);
-    }
-    return false;
+    return submit_block(block_in_len);
 }
 
 void stop_output(void) {
