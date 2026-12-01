@@ -153,7 +153,10 @@ set_property(SOURCE ${OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
         -Wzero-as-null-pointer-constant
 )
 
-# 外部のソースには、別の型のポインタで読み書きするstrict aliasing違反がある
+# 外部のソースにある、srcでは直せない未定義動作
+# - SDKのpico_timeなどは、割り込みと共有する変数をvolatileにしている(そのまま使う)
+# - CMSISとpico-extrasには、別の型のポインタで読み書きするstrict aliasing違反がある
+#   (-fno-strict-aliasingで定義された動作にする)
 # LTOでも、このソースの関数がインライン展開された関数に引き継がれる
 set_property(SOURCE
         external/CMSIS/DSP/Source/TransformFunctions/arm_bitreversal2.c
