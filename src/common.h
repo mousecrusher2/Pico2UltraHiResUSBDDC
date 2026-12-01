@@ -157,6 +157,7 @@
 #define TIMER0_US (INT32_C(250))
 
 // Core1 DMA/processing chunk size (us). Larger values give more upsampling time.
+// All DMA blocks must fit in SIZE_BUFFER_FB_THRESHOLD (checked in transmit_to_dac.c).
 #define CORE1_PROCESS_US (UINT32_C(2000))
 
 // エンドポイントバッファサイズ((96+1)kHz*1ms=97以上あればよい)
@@ -166,6 +167,7 @@
 #define SIZE_UPSAMPLE_CORE0 (UINT32_C(8192)) // Core0 Upsampling Buffer Size (samples per channel)
 
 // DMA転送バッファサイズ(ブロック数) 3以上の2のべき乗
+// すべてのブロックの入力がSIZE_BUFFER_FB_THRESHOLDに収まる必要がある(transmit_to_dac.cで確認する)
 #define DEPTH_DMA_TX_BUFFER (UINT32_C(4))
 
 // FB水位(50%が望ましい)

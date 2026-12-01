@@ -31,8 +31,8 @@
 static_assert(SIZE_BLOCK_IN >= FFT_FIR_MAX_INPUT, "CORE1_PROCESS_US is too small");
 // 出力を始めるときに、すべてのブロックを埋められるようにする
 static_assert(
-    SIZE_BLOCK_IN * DEPTH_DMA_TX_BUFFER <= SIZE_UPSAMPLE_CORE0 / UINT32_C(2),
-    "SIZE_UPSAMPLE_CORE0 is too small to fill all DMA blocks"
+    SIZE_BLOCK_IN * DEPTH_DMA_TX_BUFFER <= (uint32_t)SIZE_BUFFER_FB_THRESHOLD,
+    "SIZE_BUFFER_FB_THRESHOLD is too small to fill all DMA blocks"
 );
 
 // 以下のデータは、アトミック変数を除いてCore1だけが読み書きする
@@ -115,6 +115,10 @@ static void set_block_len(void) {
     if (core1_block_len > UINT32_C(0)) {
         in_len -= in_len % core1_block_len;
     }
+    // CORE1_PROCESS_USが小さくても、長さ0のブロックにはしない
+    if (in_len == UINT32_C(0)) {
+        in_len = UINT32_C(1);
+    }
 
     block_in_len = in_len;
     block_out_len = in_len * get_ratio_upsampling_core1();
@@ -131,8 +135,10 @@ static bool __not_in_flash_func(submit_block)(uint32_t in_len) {
     if (!ringbuf_read_array(from_core0_Lch, from_core0_Rch, in_len, &buffer_upsr_data_0)) {
         return false;
     }
-    memset(from_core0_Lch + in_len, 0, sizeof(float) * (block_in_len - in_len));
-    memset(from_core0_Rch + in_len, 0, sizeof(float) * (block_in_len - in_len));
+    if (in_len < block_in_len) {
+        memset(from_core0_Lch + in_len, 0, sizeof(float) * (block_in_len - in_len));
+        memset(from_core0_Rch + in_len, 0, sizeof(float) * (block_in_len - in_len));
+    }
 
     uint32_t out_len = upsampling_process_core1(
         from_core0_Lch,
@@ -150,7 +156,10 @@ static bool __not_in_flash_func(submit_block)(uint32_t in_len) {
         block[count++] = (uint32_t)float_to_int32_saturating(upsr_core1_Lch[i]);
         block[count++] = (uint32_t)float_to_int32_saturating(upsr_core1_Rch[i]);
     }
-    memset(block + count, 0, sizeof(uint32_t) * ((block_out_len * UINT32_C(2)) - count));
+    uint32_t block_len = block_out_len * UINT32_C(2);
+    if (count < block_len) {
+        memset(block + count, 0, sizeof(uint32_t) * (block_len - count));
+    }
     i2s_dma_submit_block();
     return true;
 }
@@ -180,7 +189,8 @@ static bool __not_in_flash_func(submit_remaining)(void) {
     return submit_block((uint32_t)length < block_in_len ? (uint32_t)length : block_in_len);
 }
 
-bool __not_in_flash_func(transmit_to_dac_task)(void) {
+// フラッシュにある呼び出し元に展開されないようにする
+bool __no_inline_not_in_flash_func(transmit_to_dac_task)(void) {
     if (!atomic_load_explicit(&enable_output, memory_order_relaxed)) {
         // バッファに規定量以上のデータが溜まってから出力開始
         if (get_size_using(&buffer_upsr_data_0) <= SIZE_BUFFER_FB_THRESHOLD) {
