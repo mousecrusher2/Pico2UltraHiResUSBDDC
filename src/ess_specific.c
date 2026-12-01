@@ -97,7 +97,7 @@ void ess_dac_i2c_setup(void) {
         }
 
         // DPLLバンド幅設定
-        uint8_t bandwidth = ((uint8_t)ESS_DPLL_BANDWIDTH) >> UINT8_C(4);
+        uint8_t bandwidth = ESS_DPLL_BANDWIDTH >> UINT8_C(4);
         i2cbuf[0] = UINT8_C(0x0C); // Resister 12
         i2cbuf[1] = (uint8_t)(((bandwidth & UINT32_C(0xF)) << UINT32_C(4)) | UINT32_C(0x0A));
         i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
@@ -105,7 +105,7 @@ void ess_dac_i2c_setup(void) {
 
         // PLL LOCK SPEED
         i2cbuf[0] = UINT8_C(0x0A); // Resister 10
-        i2cbuf[1] = UINT32_C(0x00) | ((uint8_t)ESS_DPLL_LOCKSPEED & UINT32_C(0xF));
+        i2cbuf[1] = UINT32_C(0x00) | (ESS_DPLL_LOCKSPEED & UINT32_C(0xF));
         i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
         sleep_ms(UINT32_C(1));
 
@@ -236,7 +236,7 @@ void ess_dac_i2c_setup(void) {
         }
 
         // DPLLバンド幅設定
-        uint8_t bandwidth = ((uint8_t)ESS_DPLL_BANDWIDTH);
+        uint8_t bandwidth = ESS_DPLL_BANDWIDTH;
         i2cbuf[0] = UINT8_C(0x1D); // Resister 29: DPLL_BW
         i2cbuf[1] = bandwidth;
         i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
@@ -519,7 +519,7 @@ void ess_dac_i2c_setup(void) {
         }
 
         // DPLLバンド幅設定
-        uint8_t bandwidth = ((uint8_t)ESS_DPLL_BANDWIDTH);
+        uint8_t bandwidth = ESS_DPLL_BANDWIDTH;
         i2cbuf[0] = UINT8_C(0x1D); // Resister 29: DPLL_BW
         i2cbuf[1] = bandwidth & UINT8_C(0xF0); // DPLL bandwidth setting (upper 4 bits)
         i2cbuf[1] |= UINT8_C(0x1); // Async64fs mode enable

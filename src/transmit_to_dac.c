@@ -22,8 +22,8 @@
 #include "upsampling.h"
 
 // 1ブロックの最大のサンプル数
-#define SIZE_BLOCK_OUT (SIZE_I2S_DMA_BLOCK / UINT32_C(2))
-#define SIZE_BLOCK_IN (SIZE_BLOCK_OUT / CORE1_UP_RATIO_MAX)
+static constexpr uint32_t SIZE_BLOCK_OUT = SIZE_I2S_DMA_BLOCK / UINT32_C(2);
+static constexpr uint32_t SIZE_BLOCK_IN = SIZE_BLOCK_OUT / CORE1_UP_RATIO_MAX;
 
 static_assert(SIZE_BLOCK_IN >= FFT_FIR_MAX_INPUT, "CORE1_PROCESS_US is too small");
 // 出力を始めるときに、すべてのブロックを埋められるようにする
@@ -35,7 +35,7 @@ static_assert(
 // 以下のデータは、アトミック変数を除いてCore1だけが読み書きする
 
 static pio_hw_t *const pio = pio0;
-static const uint32_t sm = UINT32_C(0);
+static constexpr uint32_t sm = UINT32_C(0);
 static pio_sm_config sm_config;
 static uint32_t offset;
 

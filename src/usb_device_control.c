@@ -27,28 +27,28 @@ static const char *const descriptor_strings[] = {MFG_NAME, DEVICE_NAME, WEBSITE_
 // todo fix these
 // VENDOR_ID
 // PRODUCT_ID
-#define VENDOR_ID (UINT16_C(0x2E8A))
-#define PRODUCT_ID (UINT16_C(0xFEDD))
+static constexpr uint16_t VENDOR_ID = UINT16_C(0x2E8A);
+static constexpr uint16_t PRODUCT_ID = UINT16_C(0xFEDD);
 
-#define USB_RHPORT (UINT8_C(0))
+static constexpr uint8_t USB_RHPORT = UINT8_C(0);
 
-#define CONTROL_OUT_ENDPOINT (UINT8_C(0x00))
-#define CONTROL_IN_ENDPOINT (UINT8_C(0x80))
-#define AUDIO_OUT_ENDPOINT (UINT8_C(0x01))
-#define AUDIO_IN_ENDPOINT UINT8_C(0x82)
+static constexpr uint8_t CONTROL_OUT_ENDPOINT = UINT8_C(0x00);
+static constexpr uint8_t CONTROL_IN_ENDPOINT = UINT8_C(0x80);
+static constexpr uint8_t AUDIO_OUT_ENDPOINT = UINT8_C(0x01);
+static constexpr uint8_t AUDIO_IN_ENDPOINT = UINT8_C(0x82);
 
-#define AC_INTERFACE (UINT8_C(0))
-#define AS_INTERFACE (UINT8_C(1))
+static constexpr uint8_t AC_INTERFACE = UINT8_C(0);
+static constexpr uint8_t AS_INTERFACE = UINT8_C(1);
 
-#define AUDIO_MAX_SAMPLE_NUM (UINT16_C(96) + UINT16_C(1)) // (96kHz/1kHz +2)
-#define AUDIO_MAX_PACKET_SIZE \
-    (UINT16_C(2) * UINT16_C(3) * AUDIO_MAX_SAMPLE_NUM) // 2ch * 3byte/ch * (freq[kHz / 1[kHz] + 1)
-#define AUDIO_SYNC_PACKET_SIZE (UINT16_C(3))
+static constexpr uint16_t AUDIO_MAX_SAMPLE_NUM = UINT16_C(96) + UINT16_C(1); // (96kHz/1kHz +2)
+static constexpr uint16_t AUDIO_MAX_PACKET_SIZE =
+    UINT16_C(2) * UINT16_C(3) * AUDIO_MAX_SAMPLE_NUM; // 2ch * 3byte/ch * (freq[kHz / 1[kHz] + 1)
+static constexpr uint16_t AUDIO_SYNC_PACKET_SIZE = UINT16_C(3);
 
-#define FEATURE_MUTE_CONTROL (UINT8_C(1))
-#define FEATURE_VOLUME_CONTROL (UINT8_C(2))
+static constexpr uint8_t FEATURE_MUTE_CONTROL = UINT8_C(1);
+static constexpr uint8_t FEATURE_VOLUME_CONTROL = UINT8_C(2);
 
-#define ENDPOINT_FREQ_CONTROL (UINT8_C(1))
+static constexpr uint8_t ENDPOINT_FREQ_CONTROL = UINT8_C(1);
 
 // UAC 1.0のエンドポイントのディスクリプタは、標準のものより2byte長い
 struct __packed audio_endpoint_descriptor {
@@ -328,7 +328,7 @@ alignas(4) static const struct audio_device_config audio_device_config =
         },
 };
 
-static const tusb_desc_device_t boot_device_descriptor = {
+static constexpr tusb_desc_device_t boot_device_descriptor = {
     .bLength = UINT8_C(18),
     .bDescriptorType = UINT8_C(0x01),
     .bcdUSB = UINT16_C(0x0110),
@@ -503,15 +503,14 @@ static bool do_get_current(uint8_t rhport, const tusb_control_request_t *request
             default:
                 break;
         }
-    } else if (request->bmRequestType_bit.recipient == TUSB_REQ_RCPT_ENDPOINT) {
-        if ((request->wValue >> UINT16_C(8)) == ENDPOINT_FREQ_CONTROL) {
-            return send_control_value(
-                rhport,
-                request,
-                atomic_load_explicit(&audio_state.freq, memory_order_relaxed),
-                UINT16_C(3)
-            );
-        }
+    } else if (request->bmRequestType_bit.recipient == TUSB_REQ_RCPT_ENDPOINT
+               && (request->wValue >> UINT16_C(8)) == ENDPOINT_FREQ_CONTROL) {
+        return send_control_value(
+            rhport,
+            request,
+            atomic_load_explicit(&audio_state.freq, memory_order_relaxed),
+            UINT16_C(3)
+        );
     }
     return false;
 }
@@ -728,7 +727,7 @@ static void audio_driver_reset(uint8_t) {
 // 2つのインターフェースと、そのエンドポイントをまとめて開く
 static uint16_t
 audio_driver_open(uint8_t rhport, const tusb_desc_interface_t *desc_itf, uint16_t max_len) {
-    static const uint16_t length =
+    static constexpr uint16_t length =
         sizeof(audio_device_config) - sizeof(audio_device_config.descriptor);
     if (desc_itf != &audio_device_config.ac_interface || max_len < length) {
         return UINT16_C(0);
@@ -787,7 +786,7 @@ void usb_sound_card_init(void) {
     // USBの割り込みが使うデータの初期化を、割り込みを有効にする前に完了させる
     atomic_signal_fence(memory_order_seq_cst);
 
-    const tusb_rhport_init_t rhport_init = {
+    static constexpr tusb_rhport_init_t rhport_init = {
         .role = TUSB_ROLE_DEVICE,
         .speed = TUSB_SPEED_FULL,
     };

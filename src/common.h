@@ -22,74 +22,75 @@
 // User Configurable ------------------------------------------------------------------
 
 // Test mode
-#define TEST_MODE (true)
-#define TEST_PIN1 (UINT32_C(1))
-#define TEST_PIN2 (UINT32_C(2))
+static constexpr bool TEST_MODE = true;
+static constexpr uint32_t TEST_PIN1 = UINT32_C(1);
+static constexpr uint32_t TEST_PIN2 = UINT32_C(2);
 
 // String Desc.
-#define MFG_NAME ("ArqAlice")
-#define DEVICE_NAME ("Pico2 UltraHiRes USB-DDC")
-#define WEBSITE_ADDR ("y.tomi0131@gmail.com:")
+static constexpr char MFG_NAME[] = "ArqAlice";
+static constexpr char DEVICE_NAME[] = "Pico2 UltraHiRes USB-DDC";
+static constexpr char WEBSITE_ADDR[] = "y.tomi0131@gmail.com:";
 
 // Faster I2S slew rate
-#define I2S_SLEWRATE_FAST_ENABLE (true)
+static constexpr bool I2S_SLEWRATE_FAST_ENABLE = true;
 
 // Enhancement I2S signal output current
-#define I2S_STRENGTH_REINFORCE_ENABLE (true)
+static constexpr bool I2S_STRENGTH_REINFORCE_ENABLE = true;
 
 // Power Mode Switch Pin
 // The Hi-Power Mode, Core0 uses 384KHz FIR Filter
-#define POWER_MODE_SWITCH_PIN (UINT32_C(0))
-#define ALWAYS_HIGH_POWER (true)
-#define ALWAYS_LOW_POWER (false)
+static constexpr uint32_t POWER_MODE_SWITCH_PIN = UINT32_C(0);
+static constexpr bool ALWAYS_HIGH_POWER = true;
+static constexpr bool ALWAYS_LOW_POWER = false;
 
 // I2C
 #define I2C_PORT (i2c1)
-#define I2C_SDA (UINT32_C(6))
-#define I2C_SCL (UINT32_C(7))
+static constexpr uint32_t I2C_SDA = UINT32_C(6);
+static constexpr uint32_t I2C_SCL = UINT32_C(7);
 
 // I2S Pin : sideset0:BCLK, sideset1:LRCK (if No Changed)
-#define I2S_SIDESET_CHANGE (false)
-#define I2S_DATA_PIN (UINT32_C(26))
-#define I2S_SIDESET_BASE (UINT32_C(27))
+static constexpr bool I2S_SIDESET_CHANGE = false;
+static constexpr uint32_t I2S_DATA_PIN = UINT32_C(26);
+static constexpr uint32_t I2S_SIDESET_BASE = UINT32_C(27);
 
 // Upsampler control
 // Core0 ratio is for 48k family; 96k uses /2, 192k uses /4 (min 1).
-#define CORE0_UP_RATIO_HP (UINT16_C(8))
-#define CORE0_UP_RATIO_LP (UINT16_C(4))
+static constexpr uint16_t CORE0_UP_RATIO_HP = UINT16_C(8);
+static constexpr uint16_t CORE0_UP_RATIO_LP = UINT16_C(4);
 // Core1 ratio is applied directly (1/2/4 are supported).
-#define CORE1_UP_RATIO_HP (UINT16_C(1))
-#define CORE1_UP_RATIO_LP (UINT16_C(1))
-#define DEFAULT_GAIN_RATIO (0.88F) // Adjust this according to your filter to avoid clipping.
+static constexpr uint16_t CORE1_UP_RATIO_HP = UINT16_C(1);
+static constexpr uint16_t CORE1_UP_RATIO_LP = UINT16_C(1);
+static constexpr float DEFAULT_GAIN_RATIO =
+    0.88F; // Adjust this according to your filter to avoid clipping.
 
 // ESS DAC Specific
-#define USE_ESS_DAC (false)
-#define KIND_ESS_DAC (ESS_DAC_NONE)
-#define I2C_ESS_DAC_ADDR (ADDR0_NONE)
-#define ENABLE_ES9038Q2M_DEPOP (false)
-#define ENABLE_ESS_DAC_VOLUME (false)
-#define ENABLE_ESS_DAC_THD_COMPEN (false)
-#define ENABLE_ESS_THD_COMPEN_VOL_CORR (false)
-#define ESS_THD_COMPEN_C2 (INT16_C(0)) // 16bit signed int
-#define ESS_THD_COMPEN_C3 (INT16_C(0)) // 16bit signed int
-#define ESS_DPLL_BANDWIDTH (UINT8_C(0xA0)) // 0~255, 0 is DPLL off
-#define ESS_DPLL_LOCKSPEED (UINT8_C(8)) // 0~16
-#define LR_SWAP (false)
-#define TIME_ES9038Q2M_DEPOP_USEC (UINT32_C(40000))
-#define DAC_ENABLE_PIN (UINT32_C(5))
+static constexpr bool USE_ESS_DAC = false;
+static constexpr ESS_DAC_KIND KIND_ESS_DAC = ESS_DAC_NONE;
+static constexpr uint32_t I2C_ESS_DAC_ADDR = ADDR0_NONE;
+static constexpr bool ENABLE_ES9038Q2M_DEPOP = false;
+static constexpr bool ENABLE_ESS_DAC_VOLUME = false;
+static constexpr bool ENABLE_ESS_DAC_THD_COMPEN = false;
+static constexpr bool ENABLE_ESS_THD_COMPEN_VOL_CORR = false;
+static constexpr int16_t ESS_THD_COMPEN_C2 = INT16_C(0); // 16bit signed int
+static constexpr int16_t ESS_THD_COMPEN_C3 = INT16_C(0); // 16bit signed int
+static constexpr uint8_t ESS_DPLL_BANDWIDTH = UINT8_C(0xA0); // 0~255, 0 is DPLL off
+static constexpr uint8_t ESS_DPLL_LOCKSPEED = UINT8_C(8); // 0~16
+static constexpr bool LR_SWAP = false;
+static constexpr uint32_t TIME_ES9038Q2M_DEPOP_USEC = UINT32_C(40000);
+static constexpr uint32_t DAC_ENABLE_PIN = UINT32_C(5);
 
 // Other Function
-#define USE_EXT_POWER_ENABLE (false)
-#define EXT_POWER_ENABLE_PIN (UINT32_C(3))
-#define BOOT_WAIT_TIME_US (UINT64_C(50000))
+static constexpr bool USE_EXT_POWER_ENABLE = false;
+static constexpr uint32_t EXT_POWER_ENABLE_PIN = UINT32_C(3);
+static constexpr uint64_t BOOT_WAIT_TIME_US = UINT64_C(50000);
 
 // User Configurable end ------------------------------------------------------------
 
 // システムクロック
-#define SYS_CLOCK_KHZ_44K (UINT32_C(336000))
-#define SYS_CLOCK_KHZ_48K (UINT32_C(336000))
-#define SYS_CLOCK_KHZ_LP_44K (UINT32_C(208000))
-#define SYS_CLOCK_KHZ_LP_48K (UINT32_C(208000))
+static constexpr uint32_t SYS_CLOCK_KHZ_44K = UINT32_C(336000);
+static constexpr uint32_t SYS_CLOCK_KHZ_48K = UINT32_C(336000);
+static constexpr uint32_t SYS_CLOCK_KHZ_LP_44K = UINT32_C(208000);
+static constexpr uint32_t SYS_CLOCK_KHZ_LP_48K = UINT32_C(208000);
 // 208M8/48k/64 = 67.968->68, 208M8/44k1/64 = 73.979->74
 
 // Core Voltage
@@ -106,15 +107,15 @@
 //   CORE1: WFE when there is nothing to submit to the DMA; wakes on the DMA IRQ,
 //          or on an event (SEV) from Core0 (new data, pause request).
 // Set CORE1 to false to fall back to busy-wait on Core1.
-#define ENABLE_LOW_POWER_IDLE_CORE0 (true)
-#define ENABLE_LOW_POWER_IDLE_CORE1 (true)
+static constexpr bool ENABLE_LOW_POWER_IDLE_CORE0 = true;
+static constexpr bool ENABLE_LOW_POWER_IDLE_CORE1 = true;
 // Core0 WFI poll periods (us), realized by dynamically changing timer0's
 // period: 250us while playing, 1ms while idle. Core0 WFI wakes on timer0
 // (proven) and on USB IRQ.
-#define CORE0_WFI_PLAY_US (UINT32_C(250))
-#define CORE0_WFI_IDLE_US (UINT32_C(1000))
+static constexpr uint32_t CORE0_WFI_PLAY_US = UINT32_C(250);
+static constexpr uint32_t CORE0_WFI_IDLE_US = UINT32_C(1000);
 // "Playing" window: an audio packet arrived within this time => playing.
-#define CORE0_PLAY_DETECT_US (INT64_C(20000))
+static constexpr int64_t CORE0_PLAY_DETECT_US = INT64_C(20000);
 // Idle clock-down for HIGH_POWER mode: when no audio has arrived for
 // IDLE_DOWN_DELAY_US (and no DMA/output is active), the chip runs at the
 // LOW_POWER settings (208MHz / V_CORE_LO = 1.05V). The moment any processing
@@ -122,23 +123,20 @@
 // original HIGH_POWER settings (336MHz / V_CORE_HI) are restored synchronously
 // BEFORE upsampling runs. USB enumeration is unaffected (clk_usb is
 // independent of sys clock/voltage).
-#define ENABLE_IDLE_DOWN_CLOCK (true)
-#define IDLE_DOWN_DELAY_US (INT64_C(100000))
+static constexpr bool ENABLE_IDLE_DOWN_CLOCK = true;
+static constexpr int64_t IDLE_DOWN_DELAY_US = INT64_C(100000);
 // Housekeeping cadence in the main loop via absolute-time gate (500ms, same
 // as the original fixed 250us * 2000 ticks).
-#define CORE0_HOUSEKEEPING_US (UINT64_C(500000))
+static constexpr uint64_t CORE0_HOUSEKEEPING_US = UINT64_C(500000);
 
 // 初期オーディオサンプル周波数
-#define AUDIO_INITIAL_FREQ (UINT32_C(44100))
+static constexpr uint32_t AUDIO_INITIAL_FREQ = UINT32_C(44100);
 
 // アップサンプリング倍率(Core0)
-// 設定によってはHPとLPの値が同じになる
-// NOLINTBEGIN(bugprone-branch-clone)
-#define CORE0_UP_RATIO_MAX \
-    ((CORE0_UP_RATIO_HP) > (CORE0_UP_RATIO_LP) ? (CORE0_UP_RATIO_HP) : (CORE0_UP_RATIO_LP))
-#define CORE1_UP_RATIO_MAX \
-    ((CORE1_UP_RATIO_HP) > (CORE1_UP_RATIO_LP) ? (CORE1_UP_RATIO_HP) : (CORE1_UP_RATIO_LP))
-// NOLINTEND(bugprone-branch-clone)
+static constexpr uint16_t CORE0_UP_RATIO_MAX =
+    CORE0_UP_RATIO_HP > CORE0_UP_RATIO_LP ? CORE0_UP_RATIO_HP : CORE0_UP_RATIO_LP;
+static constexpr uint16_t CORE1_UP_RATIO_MAX =
+    CORE1_UP_RATIO_HP > CORE1_UP_RATIO_LP ? CORE1_UP_RATIO_HP : CORE1_UP_RATIO_LP;
 
 // FIR Filter Type: LINEAR or MINIMUM (Unavailable)
 #define LINEAR
@@ -147,48 +145,49 @@
 #define CORE1_FIR_MODE (CORE1_FIR_MODE_POLYPHASE)
 
 // DCDC Control
-#define DCDC_MODE_PIN (UINT32_C(23))
+static constexpr uint32_t DCDC_MODE_PIN = UINT32_C(23);
 
 // LED
-#define ONBOARD_LED_PIN (UINT32_C(25))
+static constexpr uint32_t ONBOARD_LED_PIN = UINT32_C(25);
 
 // Core0 Timer0 period (us) __wfi()からの復帰用
-#define TIMER0_US (INT32_C(250))
+static constexpr int32_t TIMER0_US = INT32_C(250);
 
 // Core1 DMA/processing chunk size (us). Larger values give more upsampling time.
 // All DMA blocks must fit in SIZE_BUFFER_FB_THRESHOLD (checked in transmit_to_dac.c).
-#define CORE1_PROCESS_US (UINT32_C(2000))
+static constexpr uint32_t CORE1_PROCESS_US = UINT32_C(2000);
 
 // エンドポイントバッファサイズ((96+1)kHz*1ms=97以上あればよい)
-#define SIZE_EP_BUFFER (UINT32_C(512))
+static constexpr uint32_t SIZE_EP_BUFFER = UINT32_C(512);
 
 // アップサンプリングバッファサイズ
-#define SIZE_UPSAMPLE_CORE0 (UINT32_C(8192)) // Core0 Upsampling Buffer Size (samples per channel)
+static constexpr uint32_t SIZE_UPSAMPLE_CORE0 =
+    UINT32_C(8192); // Core0 Upsampling Buffer Size (samples per channel)
 
 // DMA転送バッファサイズ(ブロック数) 3以上の2のべき乗
 // すべてのブロックの入力がSIZE_BUFFER_FB_THRESHOLDに収まる必要がある(transmit_to_dac.cで確認する)
-#define DEPTH_DMA_TX_BUFFER (UINT32_C(4))
+static constexpr uint32_t DEPTH_DMA_TX_BUFFER = UINT32_C(4);
 
 // FB水位(50%が望ましい)
-#define SIZE_BUFFER_FB_THRESHOLD ((int32_t)(SIZE_UPSAMPLE_CORE0 / UINT32_C(2)))
+static constexpr int32_t SIZE_BUFFER_FB_THRESHOLD = (int32_t)(SIZE_UPSAMPLE_CORE0 / UINT32_C(2));
 
 // Feedback(±1サンプルになる値を返す 基準は1000)
-#define FB_ADJ_LIMIT (INT32_C(1000))
+static constexpr int32_t FB_ADJ_LIMIT = INT32_C(1000);
 
 // アップサンプリング時のデータサイズ増減幅
-#define OSR_ADJ_SIZE (INT32_C(1))
+static constexpr int32_t OSR_ADJ_SIZE = INT32_C(1);
 
 // ボリューム管理
-#define VOLUME_RESOLUTION (INT16_C(256))
-#define MIN_VOLUME (-INT16_C(64) * VOLUME_RESOLUTION)
-#define MAX_VOLUME (INT16_C(0) * VOLUME_RESOLUTION)
-#define DEFAULT_VOLUME (INT16_C(0) * VOLUME_RESOLUTION)
+static constexpr int16_t VOLUME_RESOLUTION = INT16_C(256);
+static constexpr int16_t MIN_VOLUME = -INT16_C(64) * VOLUME_RESOLUTION;
+static constexpr int16_t MAX_VOLUME = INT16_C(0) * VOLUME_RESOLUTION;
+static constexpr int16_t DEFAULT_VOLUME = INT16_C(0) * VOLUME_RESOLUTION;
 
 // ノンブロッキングI2C
-#define SIZE_I2C_RINGBUFFER (UINT32_C(8))
-#define SIZE_I2C_TRANSFER_MAX (UINT32_C(32))
-#define SIZE_I2C_TRANSFER_UNIT (UINT32_C(2))
-#define I2C_ESS_DAC_TRANSFER_INTERVAL_USEC (INT64_C(90))
+static constexpr uint32_t SIZE_I2C_RINGBUFFER = UINT32_C(8);
+static constexpr uint32_t SIZE_I2C_TRANSFER_MAX = UINT32_C(32);
+static constexpr uint32_t SIZE_I2C_TRANSFER_UNIT = UINT32_C(2);
+static constexpr int64_t I2C_ESS_DAC_TRANSFER_INTERVAL_USEC = INT64_C(90);
 
 typedef struct {
     // 以下はCore0のメインループだけが書き換え、USBの割り込みも読み出す
@@ -300,8 +299,6 @@ float_to_int32_saturating_array(const float *input, int32_t *output, uint32_t le
 }
 
 [[nodiscard]] static inline uint16_t get_ratio_upsampling_core1(void) {
-    // 設定によってはHPとLPの値が同じになる
-    // NOLINTNEXTLINE(bugprone-branch-clone)
     uint16_t ratio = get_is_high_power_mode() ? CORE1_UP_RATIO_HP : CORE1_UP_RATIO_LP;
     if (ratio == UINT16_C(0)) {
         return UINT16_C(1);

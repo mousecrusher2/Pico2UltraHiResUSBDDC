@@ -23,8 +23,6 @@
 // Core1のPIO分周率はCPUクロックから計算するので、Core1を止めている間に呼ぶ
 void renew_clock(bool is_high_power) {
     switch (active_freq) {
-        // 設定によっては44.1kHz系と48kHz系のクロックが同じになる
-        // NOLINTNEXTLINE(bugprone-branch-clone)
         case UINT32_C(192000):
         case UINT32_C(96000):
         case UINT32_C(48000):
@@ -72,8 +70,6 @@ void renew_clock_idle_down(bool enter) {
     if (enter) {
         // Downclock: LP settings regardless of the logical mode.
         switch (active_freq) {
-            // 設定によっては44.1kHz系と48kHz系のクロックが同じになる
-            // NOLINTNEXTLINE(bugprone-branch-clone)
             case UINT32_C(192000):
             case UINT32_C(96000):
             case UINT32_C(48000):

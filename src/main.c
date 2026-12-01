@@ -261,18 +261,17 @@ int main(void) {
         // 5ms+ ep buffer headroom). Downclock only happens when fully idle:
         // no packets for IDLE_DOWN_DELAY_US, no buffered data, output quiesced,
         // no ESS I2C traffic.
-#if ENABLE_IDLE_DOWN_CLOCK
-        if (idle_clock_down || get_is_high_power_mode()) {
+        if (ENABLE_IDLE_DOWN_CLOCK && (idle_clock_down || get_is_high_power_mode())) {
             bool work_pending = (get_size_using(&buffer_ep) > INT32_C(0))
                                 || (get_size_using(&buffer_upsr_data_0) > INT32_C(0))
                                 || atomic_load_explicit(&enable_output, memory_order_relaxed);
             bool audio_recent = ((int64_t)(time_us_64() - last_audio_time_us) < IDLE_DOWN_DELAY_US);
             bool want_down = get_is_high_power_mode() && !work_pending && !audio_recent;
-#if USE_ESS_DAC
-            if (i2c_dma_is_busy() || (i2c_ringbuf_get_size_using(&i2c_ringbuffer0) > UINT32_C(0))) {
+            if (USE_ESS_DAC
+                && (i2c_dma_is_busy()
+                    || (i2c_ringbuf_get_size_using(&i2c_ringbuffer0) > UINT32_C(0)))) {
                 want_down = false;
             }
-#endif
             if (want_down != idle_clock_down) {
                 idle_clock_down = want_down;
                 core1_pause();
@@ -280,7 +279,6 @@ int main(void) {
                 core1_resume();
             }
         }
-#endif
 
         if (TEST_MODE) {
             gpio_put(TEST_PIN1, true);
@@ -314,12 +312,9 @@ int main(void) {
             }
         }
 
-#if USE_ESS_DAC
         bool ess_pending =
-            (i2c_ringbuf_get_size_using(&i2c_ringbuffer0) > UINT32_C(0)) || i2c_dma_is_busy();
-#else
-        bool ess_pending = false;
-#endif
+            USE_ESS_DAC
+            && ((i2c_ringbuf_get_size_using(&i2c_ringbuffer0) > UINT32_C(0)) || i2c_dma_is_busy());
 
         // Low-power idle: when there is no audio to upsample and no I2C pending,
         // wait-for-interrupt instead of busy-looping. The core wakes on the next
