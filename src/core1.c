@@ -81,8 +81,6 @@ static void pause_if_requested(void) {
     while (atomic_load_explicit(&pause_requested, memory_order_acquire)) {
         tight_loop_contents();
     }
-    // 周波数やCPUクロックが変わっているので、PIO分周率を再設定する
-    reset_i2s_freq();
     atomic_store_explicit(&is_paused, false, memory_order_release);
 }
 
@@ -105,33 +103,26 @@ _Noreturn static void core1_main(void) {
         if (TEST_MODE) {
             gpio_put(TEST_PIN2, true);
         }
-        dma_tx_start();
+        bool has_more_work = transmit_to_dac_task();
         if (TEST_MODE) {
             gpio_put(TEST_PIN2, false);
         }
+        if (has_more_work) {
+            continue;
+        }
 
         if (ENABLE_LOW_POWER_IDLE_CORE1 && core1_wake_pool) {
-            bool quiesced = dma_tx_is_quiesced();
-            bool nothing_to_submit = dma_tx_no_submit_pending();
-
-            // Only WFI when there is genuinely nothing to do right now:
-            //  - output fully stopped (idle), or
-            //  - playing but the TX ring is full (waiting for DMA completion).
-            // Otherwise the core must keep servicing DMA submission without
-            // sleeping (underrun => audible glitch).
-            if (quiesced || nothing_to_submit) {
-                uint64_t poll_us = quiesced ? CORE1_WFI_IDLE_US : CORE1_WFI_PLAY_US;
-                alarm_pool_add_alarm_at(
-                    core1_wake_pool,
-                    delayed_by_us(get_absolute_time(), poll_us),
-                    core1_wake_callback,
-                    NULL,
-                    true
-                );
-                __wfi();
-            } else {
-                sleep_us(UINT64_C(5));
-            }
+            // The DMA IRQ also wakes Core1, so the alarm is only needed to notice new data.
+            bool is_playing = atomic_load_explicit(&enable_output, memory_order_relaxed);
+            uint64_t poll_us = is_playing ? CORE1_WFI_PLAY_US : CORE1_WFI_IDLE_US;
+            alarm_pool_add_alarm_at(
+                core1_wake_pool,
+                delayed_by_us(get_absolute_time(), poll_us),
+                core1_wake_callback,
+                NULL,
+                true
+            );
+            __wfi();
         } else {
             sleep_us(UINT64_C(5));
         }

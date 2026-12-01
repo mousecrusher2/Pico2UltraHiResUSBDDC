@@ -7,41 +7,33 @@
 
 #include "transmit_to_dac.h"
 
+#include <assert.h>
 #include <stdatomic.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
-#include <hardware/dma.h>
 #include <hardware/pio.h>
-#include <hardware/sync.h>
 #include <pico/stdlib.h>
 
 #include "common.h"
+#include "fft_fir_coef.h"
+#include "i2s_dma.h"
 #include "i2s_pio_interface.h"
 #include "ringbuffer.h"
 #include "upsampling.h"
 
-#define SIZE_DMA_TX_BUF \
-    (UINT32_C(49) * UINT32_C(2) * CORE0_UP_RATIO_MAX * CORE1_UP_RATIO_MAX * CORE1_PROCESS_US \
-            / UINT32_C(1000) \
-        + UINT32_C(256))
+// 1ブロックの最大のサンプル数
+#define SIZE_BLOCK_OUT (SIZE_I2S_DMA_BLOCK / UINT32_C(2))
+#define SIZE_BLOCK_IN (SIZE_BLOCK_OUT / CORE1_UP_RATIO_MAX)
 
-// DMA転送バッファはダブルバッファとして使うので2で十分
-#define SIZE_DMA_TX_BUF_STACK (DEPTH_DMA_TX_BUFFER)
-
-typedef struct {
-    uint32_t tx_buf[SIZE_DMA_TX_BUF];
-    uint32_t tx_size;
-} DMA_TX_DATA;
-
-typedef struct {
-    DMA_TX_DATA data[DEPTH_DMA_TX_BUFFER];
-    uint32_t wp;
-    uint32_t rp;
-    uint32_t using;
-    uint32_t prev_write_length;
-} DMA_TX_STRUCTURE;
+static_assert(SIZE_BLOCK_IN >= FFT_FIR_MAX_INPUT, "CORE1_PROCESS_US is too small");
+// 出力を始めるときに、すべてのブロックを埋められるようにする
+static_assert(
+    SIZE_BLOCK_IN * DEPTH_DMA_TX_BUFFER <= SIZE_UPSAMPLE_CORE0 / UINT32_C(2),
+    "SIZE_UPSAMPLE_CORE0 is too small to fill all DMA blocks"
+);
 
 // 以下のデータは、アトミック変数を除いてCore1だけが読み書きする
 
@@ -50,147 +42,15 @@ static const uint32_t sm = UINT32_C(0);
 static pio_sm_config sm_config;
 static uint32_t offset;
 
-#define DMA_TX_CHAIN_CHANNELS (INT32_C(2))
-
-typedef enum {
-    DMA_CH_STATE_IDLE = 0,
-    DMA_CH_STATE_ARMED,
-    DMA_CH_STATE_RUNNING,
-} dma_ch_state_t;
-
-static uint32_t dma_ch[DMA_TX_CHAIN_CHANNELS];
-static dma_channel_config c_dma[DMA_TX_CHAIN_CHANNELS];
-static dma_ch_state_t dma_ch_state[DMA_TX_CHAIN_CHANNELS];
-static DMA_TX_STRUCTURE dma_tx;
+// 1ブロックのアップサンプリング前と後のサンプル数 出力を始めるときに決める
+static uint32_t block_in_len;
+static uint32_t block_out_len;
 
 atomic_bool enable_output = false;
 _Atomic uint32_t time_start_output_us;
 
-static inline void clear_dma_ch_state(void) {
-    for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
-        dma_ch_state[i] = DMA_CH_STATE_IDLE;
-    }
-}
-
-static void dma_stop_and_clear(void) {
-    // DMAを強制停止
-    // TODO: RP2350-E5の対処
-    // 互いにチェーンしているので、中止する前に両方のチャンネルのENを落とさないと、
-    // 中止したチャンネルが再び起動することがある(dma_channel_abortの説明を参照)
-    for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
-        dma_channel_abort(dma_ch[i]);
-    }
-    __dmb();
-
-    // DMAステータスをリセット
-    dma_hw->ints0 = (UINT32_C(1) << dma_ch[0]) | (UINT32_C(1) << dma_ch[1]);
-
-    // FIFOバッファをクリア
-    pio_sm_clear_fifos(pio0, UINT32_C(0));
-
-    // Clear control state only.
-    // NOTE: previously this did memset(&dma_tx, 0, sizeof(DMA_TX_STRUCTURE)),
-    // i.e. zeroed the ~21KB of TX sample buffers as well. Since this function
-    // runs every idle iteration, that memset was wasteful. The buffers do not
-    // need zeroing: valid data is only read via tx_size, which is reset to 0
-    // below.
-    dma_tx.wp = UINT32_C(0);
-    dma_tx.rp = UINT32_C(0);
-    dma_tx.using = UINT32_C(0);
-    dma_tx.prev_write_length = UINT32_C(0);
-    for (uint32_t i = UINT32_C(0); i < DEPTH_DMA_TX_BUFFER; i++) {
-        dma_tx.data[i].tx_size = UINT32_C(0);
-    }
-    clear_dma_ch_state();
-}
-
-static inline uint32_t dma_tx_active_count(void) {
-    uint32_t count = UINT32_C(0);
-    for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
-        if (dma_ch_state[i] != DMA_CH_STATE_IDLE) {
-            count++;
-        }
-    }
-    return count;
-}
-
-static inline bool dma_tx_any_running(void) {
-    for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
-        if (dma_ch_state[i] == DMA_CH_STATE_RUNNING) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static void __not_in_flash_func(dma_tx_chain_service)(void) {
-    for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
-        bool busy = dma_channel_is_busy(dma_ch[i]);
-        if (dma_ch_state[i] == DMA_CH_STATE_ARMED) {
-            if (busy) {
-                dma_ch_state[i] = DMA_CH_STATE_RUNNING;
-            }
-        } else if (dma_ch_state[i] == DMA_CH_STATE_RUNNING && !busy) {
-            dma_ch_state[i] = DMA_CH_STATE_IDLE;
-            if (dma_tx.using > UINT32_C(0)) {
-                dma_tx.using--;
-            }
-        }
-    }
-    // DMAが読み終わる前に、次のデータを書き込まないようにする
-    __dmb();
-
-    uint32_t active = dma_tx_active_count();
-    int32_t unassigned = (int32_t)dma_tx.using - (int32_t)active;
-    if (unassigned < INT32_C(0)) {
-        unassigned = INT32_C(0);
-    }
-
-    while (unassigned > INT32_C(0)) {
-        int32_t idle_idx = -INT32_C(1);
-        for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
-            if (dma_ch_state[i] == DMA_CH_STATE_IDLE) {
-                idle_idx = i;
-                break;
-            }
-        }
-        if (idle_idx < INT32_C(0)) {
-            break;
-        }
-
-        uint32_t rp = dma_tx.rp;
-        // チャンネルの連鎖でも転送が始まるので、設定する前にデータの書き込みを完了させる
-        __dmb();
-        dma_channel_set_read_addr(dma_ch[idle_idx], dma_tx.data[rp].tx_buf, false);
-        dma_channel_set_trans_count(dma_ch[idle_idx], dma_tx.data[rp].tx_size, false);
-        dma_tx.rp++;
-        if (dma_tx.rp >= DEPTH_DMA_TX_BUFFER) {
-            dma_tx.rp = UINT32_C(0);
-        }
-        dma_ch_state[idle_idx] = DMA_CH_STATE_ARMED;
-        active++;
-        unassigned--;
-    }
-
-    if (!dma_tx_any_running()) {
-        int32_t armed_count = INT32_C(0);
-        int32_t start_idx = -INT32_C(1);
-        for (int32_t i = INT32_C(0); i < DMA_TX_CHAIN_CHANNELS; i++) {
-            if (dma_ch_state[i] == DMA_CH_STATE_ARMED) {
-                armed_count++;
-                if (start_idx < INT32_C(0)) {
-                    start_idx = i;
-                }
-            }
-        }
-        if (armed_count >= INT32_C(2) && start_idx >= INT32_C(0)) {
-            dma_channel_start(dma_ch[start_idx]);
-            dma_ch_state[start_idx] = DMA_CH_STATE_RUNNING;
-        }
-    }
-}
-
-void reset_i2s_freq(void) {
+// PIOのFIFOを空にして、フレームの先頭から始める 分周率も設定し直す
+static void restart_pio(void) {
     I2S_freq_init(pio, sm, &sm_config, offset);
 }
 
@@ -230,170 +90,121 @@ void init_i2s_interface(void) {
         );
     }
 
-    reset_i2s_freq();
-
-    // DMA setup (chained, no IRQ)
-    dma_ch[0] = (uint32_t)dma_claim_unused_channel(true);
-    dma_ch[1] = (uint32_t)dma_claim_unused_channel(true);
-
-    c_dma[0] = dma_channel_get_default_config(dma_ch[0]);
-    channel_config_set_transfer_data_size(&c_dma[0], DMA_SIZE_32);
-    channel_config_set_dreq(&c_dma[0], pio_get_dreq(pio, sm, true));
-    channel_config_set_chain_to(&c_dma[0], dma_ch[1]);
-
-    c_dma[1] = dma_channel_get_default_config(dma_ch[1]);
-    channel_config_set_transfer_data_size(&c_dma[1], DMA_SIZE_32);
-    channel_config_set_dreq(&c_dma[1], pio_get_dreq(pio, sm, true));
-    channel_config_set_chain_to(&c_dma[1], dma_ch[0]);
-
-    memset(&dma_tx, 0, sizeof(DMA_TX_STRUCTURE));
-    clear_dma_ch_state();
-
-    dma_channel_set_irq0_enabled(dma_ch[0], false);
-    dma_channel_set_irq0_enabled(dma_ch[1], false);
-
-    dma_channel_configure(
-        dma_ch[0],
-        &c_dma[0],
-        &pio->txf[sm],
-        dma_tx.data[0].tx_buf,
-        UINT32_C(0),
-        false
-    );
-    dma_channel_configure(
-        dma_ch[1],
-        &c_dma[1],
-        &pio->txf[sm],
-        dma_tx.data[0].tx_buf,
-        UINT32_C(0),
-        false
-    );
+    i2s_dma_init(pio, sm);
 }
 
 // アップサンプリングに使用するメモリを静的確保
-static float from_core0_Lch[SIZE_DMA_TX_BUF / CORE1_UP_RATIO_MAX / UINT32_C(2)];
-static float from_core0_Rch[SIZE_DMA_TX_BUF / CORE1_UP_RATIO_MAX / UINT32_C(2)];
-static float upsr_core1_Lch[SIZE_DMA_TX_BUF / UINT32_C(2)];
-static float upsr_core1_Rch[SIZE_DMA_TX_BUF / UINT32_C(2)];
+static float from_core0_Lch[SIZE_BLOCK_IN];
+static float from_core0_Rch[SIZE_BLOCK_IN];
+static float upsr_core1_Lch[SIZE_BLOCK_OUT];
+static float upsr_core1_Rch[SIZE_BLOCK_OUT];
 
-void __not_in_flash_func(dma_tx_start)(void) {
+// 1ブロックの長さを決める
+static void set_block_len(void) {
+    uint32_t freq_in = active_freq * get_ratio_upsampling_core0(active_freq);
+    uint32_t in_len =
+        (uint32_t)((uint64_t)freq_in * CORE1_PROCESS_US / UINT64_C(1000000)); // us -> s
+    uint32_t core1_block_len = upsampling_core1_get_block_len();
+
+    if (in_len < core1_block_len) {
+        in_len = core1_block_len;
+    }
+    if (in_len > SIZE_BLOCK_IN) {
+        in_len = SIZE_BLOCK_IN;
+    }
+    if (core1_block_len > UINT32_C(0)) {
+        in_len -= in_len % core1_block_len;
+    }
+
+    block_in_len = in_len;
+    block_out_len = in_len * get_ratio_upsampling_core1();
+}
+
+// 1ブロックをアップサンプリングしてDMAに渡す
+// 入力がin_lenしかないときと、アップサンプリングの出力が足りないときは、残りを無音にする
+// 空いているブロックか入力がないときは、何もせずにfalseを返す
+static bool __not_in_flash_func(submit_block)(uint32_t in_len) {
+    uint32_t *block = i2s_dma_get_free_block();
+    if (block == NULL) {
+        return false;
+    }
+    if (!ringbuf_read_array(from_core0_Lch, from_core0_Rch, in_len, &buffer_upsr_data_0)) {
+        return false;
+    }
+    memset(from_core0_Lch + in_len, 0, sizeof(float) * (block_in_len - in_len));
+    memset(from_core0_Rch + in_len, 0, sizeof(float) * (block_in_len - in_len));
+
+    uint32_t out_len = upsampling_process_core1(
+        from_core0_Lch,
+        from_core0_Rch,
+        upsr_core1_Lch,
+        upsr_core1_Rch,
+        block_in_len
+    );
+    if (out_len > block_out_len) {
+        out_len = block_out_len;
+    }
+
+    uint32_t count = UINT32_C(0);
+    for (uint32_t i = UINT32_C(0); i < out_len; i++) {
+        block[count++] = (uint32_t)float_to_int32_saturating(upsr_core1_Lch[i]);
+        block[count++] = (uint32_t)float_to_int32_saturating(upsr_core1_Rch[i]);
+    }
+    memset(block + count, 0, sizeof(uint32_t) * ((block_out_len * UINT32_C(2)) - count));
+    i2s_dma_submit_block();
+    return true;
+}
+
+// 溜まっているデータでDMA転送バッファを埋めてから、出力を始める
+static void start_output(void) {
+    set_block_len();
+    restart_pio();
+    i2s_dma_prepare(block_out_len * UINT32_C(2));
+
+    bool is_submitted = true;
+    while (is_submitted) {
+        is_submitted = submit_block(block_in_len);
+    }
+
+    atomic_store_explicit(&time_start_output_us, time_us_32(), memory_order_relaxed);
+    atomic_store_explicit(&enable_output, true, memory_order_release);
+    i2s_dma_start();
+}
+
+bool __not_in_flash_func(transmit_to_dac_task)(void) {
     int32_t length = get_size_using(&buffer_upsr_data_0);
-    bool enable_prev = atomic_load_explicit(&enable_output, memory_order_relaxed);
-    bool enable = enable_prev;
 
-    // バッファに規定量以上のデータが溜まってから出力開始
-    if (length > SIZE_BUFFER_FB_THRESHOLD) {
-        enable = true;
-    }
-
-    // 入ってくるデータが枯渇したうえで、DMA送信バッファ内のすべてのデータを送信完了したら出力停止
-    else if ((length <= INT32_C(0)) && (dma_tx.using == UINT32_C(0))) {
-        enable = false;
-    }
-
-    // 出力開始した時間を取得
-    if (enable && !enable_prev) {
-        atomic_store_explicit(&time_start_output_us, time_us_32(), memory_order_relaxed);
-        // Resync I2S frame phase on playback start to prevent L/R swap.
-        pio_sm_set_enabled(pio, sm, false);
-        pio_sm_clear_fifos(pio, sm);
-        pio_sm_restart(pio, sm);
-        reset_i2s_freq();
-    }
-    atomic_store_explicit(&enable_output, enable, memory_order_release);
-
-    if (enable) {
-        // 入ってくるデータが枯渇した、またはDMA送信バッファに規定量以上データが蓄積されているときはデータ送信処理をしない
-        if ((length > INT32_C(0)) && (dma_tx.using < SIZE_DMA_TX_BUF_STACK)) {
-            uint32_t core1_block_len = upsampling_core1_get_block_len();
-            int32_t max_in_len = (int32_t)(sizeof(from_core0_Lch) / sizeof(from_core0_Lch[0]));
-            int32_t transmit_ref_size =
-                (int32_t)((float)(active_freq * get_ratio_upsampling_core0(active_freq)) / 1000.0F
-                          * (CORE1_PROCESS_US / 1000.0F));
-            if (core1_block_len > UINT32_C(0) && transmit_ref_size < (int32_t)core1_block_len) {
-                transmit_ref_size = (int32_t)core1_block_len;
-            }
-            if (transmit_ref_size > max_in_len) {
-                transmit_ref_size = max_in_len;
-            }
-
-            while (dma_tx.using < SIZE_DMA_TX_BUF_STACK) {
-                int32_t avail_len = get_size_using(&buffer_upsr_data_0);
-                if (avail_len <= INT32_C(0)) {
-                    break;
-                }
-
-                int32_t chunk_len = saturation_i32(avail_len, transmit_ref_size, INT32_C(0));
-                if (core1_block_len > UINT32_C(0)) {
-                    chunk_len = (chunk_len / (int32_t)core1_block_len) * (int32_t)core1_block_len;
-                    if (chunk_len <= INT32_C(0)) {
-                        break;
-                    }
-                }
-
-                if (!ringbuf_read_array(
-                        from_core0_Lch,
-                        from_core0_Rch,
-                        (uint32_t)chunk_len,
-                        &buffer_upsr_data_0
-                    )) {
-                    break;
-                }
-
-                int32_t out_len = (int32_t)upsampling_process_core1(
-                    from_core0_Lch,
-                    from_core0_Rch,
-                    upsr_core1_Lch,
-                    upsr_core1_Rch,
-                    (uint32_t)chunk_len
-                );
-                if (out_len <= INT32_C(0)) {
-                    break;
-                }
-
-                uint32_t wp = dma_tx.wp;
-                uint32_t *tx_buf = dma_tx.data[wp].tx_buf;
-                uint32_t count = UINT32_C(0);
-                for (int32_t i = INT32_C(0); i < out_len; i++) {
-                    tx_buf[count++] = (uint32_t)float_to_int32_saturating(upsr_core1_Lch[i]);
-                    tx_buf[count++] = (uint32_t)float_to_int32_saturating(upsr_core1_Rch[i]);
-                }
-
-                dma_tx.data[wp].tx_size = count;
-                dma_tx.wp++;
-                if (dma_tx.wp >= DEPTH_DMA_TX_BUFFER) {
-                    dma_tx.wp = UINT32_C(0);
-                }
-                dma_tx.using++;
-            }
+    if (!atomic_load_explicit(&enable_output, memory_order_relaxed)) {
+        // バッファに規定量以上のデータが溜まってから出力開始
+        if (length <= SIZE_BUFFER_FB_THRESHOLD) {
+            return false;
         }
-        dma_tx_chain_service();
-    } else {
-        // Keep the DMA state clean while stopped so that the next playback
-        // always starts from a clean slate. dma_stop_and_clear() is
-        // lightweight (no giant buffer memset).
-        dma_stop_and_clear();
+        start_output();
+        return true;
     }
+
+    if (!i2s_dma_is_running()) {
+        // 入ってくるデータが枯渇し、すべてのデータを送信完了したので出力停止
+        if (i2s_dma_get_pending() == UINT32_C(0)) {
+            atomic_store_explicit(&enable_output, false, memory_order_release);
+            return true;
+        }
+        // DMAが止まってから渡したブロックを送る
+        i2s_dma_start();
+    }
+
+    if (length >= (int32_t)block_in_len) {
+        return submit_block(block_in_len);
+    }
+    // 1ブロックに足りないデータは、最後のブロックの送信が始まるまで、続きが届くのを待つ
+    if (length > INT32_C(0) && i2s_dma_get_pending() <= UINT32_C(1)) {
+        return submit_block((uint32_t)length);
+    }
+    return false;
 }
 
-// Output is fully stopped (no frame enabled and nothing queued in DMA).
-// Core1 uses this to decide when it is safe to enter WFI.
-bool dma_tx_is_quiesced(void) {
-    return !atomic_load_explicit(&enable_output, memory_order_relaxed)
-           && (dma_tx.using == UINT32_C(0));
-}
-
-// Playback is running but this iteration has nothing to submit (TX ring full).
-// Core1 may briefly WFI with a short poll period instead of busy-waiting;
-// DMA completions are polled (no DMA IRQ), so we must keep re-arming via
-// dma_tx_start() at the short poll period.
-bool dma_tx_no_submit_pending(void) {
-    return atomic_load_explicit(&enable_output, memory_order_relaxed)
-           && (dma_tx.using >= SIZE_DMA_TX_BUF_STACK);
-}
-
-// 出力を止める 次にデータが溜まると、出力を再開する
 void stop_output(void) {
-    atomic_store_explicit(&enable_output, false, memory_order_relaxed);
-    dma_stop_and_clear();
+    i2s_dma_abort();
+    restart_pio();
+    atomic_store_explicit(&enable_output, false, memory_order_release);
 }
