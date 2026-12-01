@@ -113,10 +113,13 @@ target_include_directories(Pico2UltraHiResUSBDDC PRIVATE src)
 
 target_compile_options(Pico2UltraHiResUSBDDC PRIVATE -Wall -Wextra)
 
-# SDK、TinyUSB、CMSISのソースも同じターゲットでビルドされるため、追加の警告はsrcだけに付ける
+# SDK、TinyUSB、CMSISのソースも同じターゲットでビルドされるため、GNU23と追加の警告はsrcだけに適用する
 get_target_property(OWN_SOURCES Pico2UltraHiResUSBDDC SOURCES)
 list(FILTER OWN_SOURCES INCLUDE REGEX "^src/.*[.]c$")
 set_property(SOURCE ${OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
+        -std=gnu23
+        # 丸め組み込み関数のFE_INEXACTの扱いをGNU11の外部ソースと揃え、LTOでインライン化できるようにする
+        -ffp-int-builtin-inexact
         -Werror
         -Wpedantic
         -Walloca
