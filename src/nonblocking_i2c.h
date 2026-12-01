@@ -34,7 +34,7 @@ typedef struct RB_I2C {
 extern I2C_RINGBUFFER i2c_ringbuffer0;
 
 void i2c_dma_initialize(i2c_inst_t *i2c);
-bool i2c_dma_is_busy(void);
+[[nodiscard]] bool i2c_dma_is_busy(void);
 void i2c_write_dma(
     i2c_inst_t *i2c,
     uint8_t addr_7bit,
@@ -44,9 +44,9 @@ void i2c_write_dma(
 );
 
 void clear_i2c_ringbuffer(I2C_RINGBUFFER *ringbuffer);
-uint32_t i2c_ringbuf_get_size_using(const I2C_RINGBUFFER *ringbuffer);
+[[nodiscard]] uint32_t i2c_ringbuf_get_size_using(const I2C_RINGBUFFER *ringbuffer);
 bool i2c_ringbuf_write(const I2C_RB_DATA *input, I2C_RINGBUFFER *ringbuffer);
-bool i2c_ringbuf_read(I2C_RB_DATA *output, I2C_RINGBUFFER *ringbuffer);
+[[nodiscard]] bool i2c_ringbuf_read(I2C_RB_DATA *output, I2C_RINGBUFFER *ringbuffer);
 void i2c_ringbuf_set_data(
     i2c_inst_t *i2c,
     uint8_t addr_7bit,

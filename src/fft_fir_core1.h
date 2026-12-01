@@ -14,9 +14,9 @@
 
 void fft_fir_core1_init(void);
 void fft_fir_core1_reset(void);
-const FFT_FIR_PROFILE *
+[[nodiscard]] const FFT_FIR_PROFILE *
 fft_fir_core1_select_profile(uint32_t freq, uint16_t ratio, bool is_high_power);
-uint32_t fft_fir_core1_process_block(
+[[nodiscard]] uint32_t fft_fir_core1_process_block(
     const FFT_FIR_PROFILE *profile,
     const float *in_L,
     const float *in_R,

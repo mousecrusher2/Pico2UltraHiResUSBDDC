@@ -31,7 +31,7 @@ void ess_dac_initialize(void);
 void ess_dac_activate(void);
 
 void ess_dac_volume(void);
-bool get_ess_dac_mute(void);
+[[nodiscard]] bool get_ess_dac_mute(void);
 void ess_dac_mute(void);
 void ess_dac_unmute(void);
 

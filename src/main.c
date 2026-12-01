@@ -77,7 +77,7 @@ static bool is_cleared_buffer = false;
 static absolute_time_t time_start_i2c_transfer = UINT64_C(0);
 
 // 処理はメインループで行うので、割り込みを起こすだけでよい
-static bool core0_timer_callback(__unused struct repeating_timer *t) {
+static bool core0_timer_callback(struct repeating_timer *) {
     return true;
 }
 

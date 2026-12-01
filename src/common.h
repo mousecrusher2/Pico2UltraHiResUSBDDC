@@ -219,11 +219,11 @@ void volume_control(void);
 void renew_clock(bool is_high_power);
 void renew_clock_idle_down(bool enter);
 
-static inline bool get_is_high_power_mode(void) {
+[[nodiscard]] static inline bool get_is_high_power_mode(void) {
     return atomic_load_explicit(&is_high_power_mode, memory_order_relaxed);
 }
 
-static inline int32_t saturation_i32(int32_t in, int32_t max, int32_t min) {
+[[nodiscard]] static inline int32_t saturation_i32(int32_t in, int32_t max, int32_t min) {
     if (in > max) {
         return max;
     }
@@ -234,12 +234,12 @@ static inline int32_t saturation_i32(int32_t in, int32_t max, int32_t min) {
 }
 
 // NaNはmaxにする
-static inline float saturation_f32(float in, float max, float min) {
+[[nodiscard]] static inline float saturation_f32(float in, float max, float min) {
     return fmaxf(fminf(in, max), min);
 }
 
 // float型をint32_t型に飽和変換する int32_tで表せない値をそのまま変換するのは未定義動作
-static inline int32_t float_to_int32_saturating(float in) {
+[[nodiscard]] static inline int32_t float_to_int32_saturating(float in) {
     // 2147483520.0Fは、int32_tで表せる最大のfloat
     return (int32_t)saturation_f32(in, 2147483520.0F, -2147483648.0F);
 }
@@ -260,7 +260,7 @@ float_to_int32_saturating_array(const float *input, int32_t *output, uint32_t le
 }
 
 // アップサンプリング倍率をビットシフト量に変換する関数
-static inline uint16_t ratio_to_bitshift(uint16_t ratio) {
+[[nodiscard]] static inline uint16_t ratio_to_bitshift(uint16_t ratio) {
     switch (ratio) {
         case UINT16_C(2):
             return UINT16_C(1);
@@ -274,7 +274,7 @@ static inline uint16_t ratio_to_bitshift(uint16_t ratio) {
 }
 
 // アップサンプリング倍率取得関数(Core0)
-static inline uint16_t get_ratio_upsampling_core0(uint32_t freq) {
+[[nodiscard]] static inline uint16_t get_ratio_upsampling_core0(uint32_t freq) {
     uint16_t base = get_is_high_power_mode() ? CORE0_UP_RATIO_HP : CORE0_UP_RATIO_LP;
     uint16_t ratio;
     switch (freq) {
@@ -299,7 +299,7 @@ static inline uint16_t get_ratio_upsampling_core0(uint32_t freq) {
     return ratio;
 }
 
-static inline uint16_t get_ratio_upsampling_core1(void) {
+[[nodiscard]] static inline uint16_t get_ratio_upsampling_core1(void) {
     // 設定によってはHPとLPの値が同じになる
     // NOLINTNEXTLINE(bugprone-branch-clone)
     uint16_t ratio = get_is_high_power_mode() ? CORE1_UP_RATIO_HP : CORE1_UP_RATIO_LP;

@@ -37,18 +37,18 @@ void i2s_dma_prepare(uint32_t block_len);
 
 // データを書き込むブロックを返す 空きがないときはnullptrを返す
 // 書き込んだ後に、i2s_dma_submit_blockを呼ぶ
-uint32_t *i2s_dma_get_free_block(void);
+[[nodiscard]] uint32_t *i2s_dma_get_free_block(void);
 void i2s_dma_submit_block(void);
 
 // 提出してから、まだ送り終えていないブロックの数
-uint32_t i2s_dma_get_pending(void);
+[[nodiscard]] uint32_t i2s_dma_get_pending(void);
 
 // 提出したブロックの送信を始める 止まっている間に呼ぶ
 void i2s_dma_start(void);
 
 // 提出したブロックをすべて送り終えると、止まってfalseになる
 // 止まった後に提出したブロックは、i2s_dma_startを呼ぶまで送られない
-bool i2s_dma_is_running(void);
+[[nodiscard]] bool i2s_dma_is_running(void);
 
 // 送信を中止し、提出したブロックを捨てる
 // ブロックの途中で止まるので、再び始める前に、FIFOをクリアしてi2s_dma_prepareを呼ぶ

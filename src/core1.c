@@ -56,7 +56,7 @@ static void pause_if_requested(void) {
     atomic_store_explicit(&is_paused, false, memory_order_release);
 }
 
-_Noreturn static void core1_main(void) {
+[[noreturn]] static void core1_main(void) {
     // Core0がcore1_launchより前に行った初期化を見る
     while (!atomic_load_explicit(&is_core0_ready, memory_order_acquire)) {
         tight_loop_contents();

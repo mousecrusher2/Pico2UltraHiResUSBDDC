@@ -101,7 +101,7 @@ struct __packed audio_device_config {
 };
 
 // TinyUSBは、wTotalLengthを16bit単位で読み出す
-static const struct audio_device_config audio_device_config __aligned(4) =
+alignas(4) static const struct audio_device_config audio_device_config =
     {
         .descriptor = {
             .bLength = sizeof(audio_device_config.descriptor),
@@ -372,7 +372,7 @@ const uint8_t *tud_descriptor_configuration_cb(uint8_t index) {
     return (const uint8_t *)&audio_device_config;
 }
 
-const uint16_t *tud_descriptor_string_cb(uint8_t index, __unused uint16_t langid) {
+const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t) {
     // ディスクリプタの長さは1byteで表すので、ヘッダと126文字までに収める
     static uint16_t descriptor[UINT32_C(127)];
     uint32_t length = UINT32_C(0);
@@ -720,7 +720,7 @@ static bool audio_driver_deinit(void) {
 }
 
 // バスリセットなどでエンドポイントが閉じられた後に呼ばれる
-static void audio_driver_reset(__unused uint8_t rhport) {
+static void audio_driver_reset(uint8_t) {
     atomic_store_explicit(&is_streaming, false, memory_order_relaxed);
     as_alternate = UINT8_C(0);
 }
@@ -743,12 +743,8 @@ audio_driver_open(uint8_t rhport, const tusb_desc_interface_t *desc_itf, uint16_
 }
 
 // 転送の完了をUSBの割り込みで処理する メインループで処理すると、次のパケットに間に合わない
-static bool audio_driver_xfer_isr(
-    uint8_t rhport,
-    uint8_t ep_addr,
-    __unused xfer_result_t result,
-    uint32_t xferred_bytes
-) {
+static bool
+audio_driver_xfer_isr(uint8_t rhport, uint8_t ep_addr, xfer_result_t, uint32_t xferred_bytes) {
     if (!atomic_load_explicit(&is_streaming, memory_order_acquire)) {
         return true;
     }
@@ -764,12 +760,7 @@ static bool audio_driver_xfer_isr(
 }
 
 // audio_driver_xfer_isrですべて処理するので、ここでは何もしない
-static bool audio_driver_xfer_cb(
-    __unused uint8_t rhport,
-    __unused uint8_t ep_addr,
-    __unused xfer_result_t result,
-    __unused uint32_t xferred_bytes
-) {
+static bool audio_driver_xfer_cb(uint8_t, uint8_t, xfer_result_t, uint32_t) {
     return true;
 }
 
@@ -800,7 +791,7 @@ void usb_sound_card_init(void) {
         .role = TUSB_ROLE_DEVICE,
         .speed = TUSB_SPEED_FULL,
     };
-    __unused bool is_initialized = tusb_init(USB_RHPORT, &rhport_init);
+    [[maybe_unused]] bool is_initialized = tusb_init(USB_RHPORT, &rhport_init);
     assert(is_initialized);
 }
 

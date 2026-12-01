@@ -23,14 +23,15 @@ typedef struct {
     _Atomic uint32_t read_count; // 読み出し側だけが書き換える
 } RINGBUFFER;
 
-int32_t get_size_using(const RINGBUFFER *ringbuffer);
-int32_t get_size_remain(const RINGBUFFER *ringbuffer);
+[[nodiscard]] int32_t get_size_using(const RINGBUFFER *ringbuffer);
+[[nodiscard]] int32_t get_size_remain(const RINGBUFFER *ringbuffer);
 
 // 溜まっているデータを捨てる 読み出し側からだけ呼ぶ
 void clear_ringbuffer(RINGBUFFER *ringbuffer);
 
 // データが足りないときは、何も読み出さずにfalseを返す 読み出し側からだけ呼ぶ
-bool ringbuf_read_array(float *output_L, float *output_R, uint32_t size, RINGBUFFER *ringbuffer);
+[[nodiscard]] bool
+ringbuf_read_array(float *output_L, float *output_R, uint32_t size, RINGBUFFER *ringbuffer);
 
 // 空きが足りないときは、何も書き込まずにfalseを返す 書き込み側からだけ呼ぶ
 bool ringbuf_write_array(
