@@ -216,10 +216,10 @@ alignas(4) static const struct audio_device_config audio_device_config =
                     .bSampleFrequencyType = count_of(audio_device_config.as_audio.format.freqs),
                 },
                 .freqs = {
-                    AUDIO_SAMPLE_FREQ(UINT32_C(44100)),
-                    AUDIO_SAMPLE_FREQ(UINT32_C(48000)),
-                    AUDIO_SAMPLE_FREQ(UINT32_C(88200)),
-                    AUDIO_SAMPLE_FREQ(UINT32_C(96000)),
+                    AUDIO_SAMPLE_FREQ(UINT32_C(44'100)),
+                    AUDIO_SAMPLE_FREQ(UINT32_C(48'000)),
+                    AUDIO_SAMPLE_FREQ(UINT32_C(88'200)),
+                    AUDIO_SAMPLE_FREQ(UINT32_C(96'000)),
                 },
             },
         },
@@ -289,7 +289,7 @@ alignas(4) static const struct audio_device_config audio_device_config =
                     .bBitResolution = UINT8_C(24), // 24bit
                     .bSampleFrequencyType = count_of(audio_device_config.as_audio_2.format.freqs),
                 },
-                .freqs = {AUDIO_SAMPLE_FREQ(UINT32_C(44100)), AUDIO_SAMPLE_FREQ(UINT32_C(48000)), AUDIO_SAMPLE_FREQ(UINT32_C(88200)), AUDIO_SAMPLE_FREQ(UINT32_C(96000))},
+                .freqs = {AUDIO_SAMPLE_FREQ(UINT32_C(44'100)), AUDIO_SAMPLE_FREQ(UINT32_C(48'000)), AUDIO_SAMPLE_FREQ(UINT32_C(88'200)), AUDIO_SAMPLE_FREQ(UINT32_C(96'000))},
             },
         },
         .ep1_2 = {

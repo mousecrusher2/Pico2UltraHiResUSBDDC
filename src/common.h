@@ -76,21 +76,21 @@ static constexpr int16_t ESS_THD_COMPEN_C3 = INT16_C(0); // 16bit signed int
 static constexpr uint8_t ESS_DPLL_BANDWIDTH = UINT8_C(0xA0); // 0~255, 0 is DPLL off
 static constexpr uint8_t ESS_DPLL_LOCKSPEED = UINT8_C(8); // 0~16
 static constexpr bool LR_SWAP = false;
-static constexpr uint32_t TIME_ES9038Q2M_DEPOP_USEC = UINT32_C(40000);
+static constexpr uint32_t TIME_ES9038Q2M_DEPOP_USEC = UINT32_C(40'000);
 static constexpr uint32_t DAC_ENABLE_PIN = UINT32_C(5);
 
 // Other Function
 static constexpr bool USE_EXT_POWER_ENABLE = false;
 static constexpr uint32_t EXT_POWER_ENABLE_PIN = UINT32_C(3);
-static constexpr uint64_t BOOT_WAIT_TIME_US = UINT64_C(50000);
+static constexpr uint64_t BOOT_WAIT_TIME_US = UINT64_C(50'000);
 
 // User Configurable end ------------------------------------------------------------
 
 // システムクロック
-static constexpr uint32_t SYS_CLOCK_KHZ_44K = UINT32_C(336000);
-static constexpr uint32_t SYS_CLOCK_KHZ_48K = UINT32_C(336000);
-static constexpr uint32_t SYS_CLOCK_KHZ_LP_44K = UINT32_C(208000);
-static constexpr uint32_t SYS_CLOCK_KHZ_LP_48K = UINT32_C(208000);
+static constexpr uint32_t SYS_CLOCK_KHZ_44K = UINT32_C(336'000);
+static constexpr uint32_t SYS_CLOCK_KHZ_48K = UINT32_C(336'000);
+static constexpr uint32_t SYS_CLOCK_KHZ_LP_44K = UINT32_C(208'000);
+static constexpr uint32_t SYS_CLOCK_KHZ_LP_48K = UINT32_C(208'000);
 // 208M8/48k/64 = 67.968->68, 208M8/44k1/64 = 73.979->74
 
 // Core Voltage
@@ -115,7 +115,7 @@ static constexpr bool ENABLE_LOW_POWER_IDLE_CORE1 = true;
 static constexpr uint32_t CORE0_WFI_PLAY_US = UINT32_C(250);
 static constexpr uint32_t CORE0_WFI_IDLE_US = UINT32_C(1000);
 // "Playing" window: an audio packet arrived within this time => playing.
-static constexpr int64_t CORE0_PLAY_DETECT_US = INT64_C(20000);
+static constexpr int64_t CORE0_PLAY_DETECT_US = INT64_C(20'000);
 // Idle clock-down for HIGH_POWER mode: when no audio has arrived for
 // IDLE_DOWN_DELAY_US (and no DMA/output is active), the chip runs at the
 // LOW_POWER settings (208MHz / V_CORE_LO = 1.05V). The moment any processing
@@ -124,13 +124,13 @@ static constexpr int64_t CORE0_PLAY_DETECT_US = INT64_C(20000);
 // BEFORE upsampling runs. USB enumeration is unaffected (clk_usb is
 // independent of sys clock/voltage).
 static constexpr bool ENABLE_IDLE_DOWN_CLOCK = true;
-static constexpr int64_t IDLE_DOWN_DELAY_US = INT64_C(100000);
+static constexpr int64_t IDLE_DOWN_DELAY_US = INT64_C(100'000);
 // Housekeeping cadence in the main loop via absolute-time gate (500ms, same
 // as the original fixed 250us * 2000 ticks).
-static constexpr uint64_t CORE0_HOUSEKEEPING_US = UINT64_C(500000);
+static constexpr uint64_t CORE0_HOUSEKEEPING_US = UINT64_C(500'000);
 
 // 初期オーディオサンプル周波数
-static constexpr uint32_t AUDIO_INITIAL_FREQ = UINT32_C(44100);
+static constexpr uint32_t AUDIO_INITIAL_FREQ = UINT32_C(44'100);
 
 // アップサンプリング倍率(Core0)
 static constexpr uint16_t CORE0_UP_RATIO_MAX =
@@ -239,8 +239,8 @@ void renew_clock_idle_down(bool enter);
 
 // float型をint32_t型に飽和変換する int32_tで表せない値をそのまま変換するのは未定義動作
 [[nodiscard]] static inline int32_t float_to_int32_saturating(float in) {
-    // 2147483520.0Fは、int32_tで表せる最大のfloat
-    return (int32_t)saturation_f32(in, 2147483520.0F, -2147483648.0F);
+    // 2'147'483'520.0Fは、int32_tで表せる最大のfloat
+    return (int32_t)saturation_f32(in, 2'147'483'520.0F, -2'147'483'648.0F);
 }
 
 // int32_t型をfloat型にまとめてキャスト
@@ -277,16 +277,16 @@ float_to_int32_saturating_array(const float *input, int32_t *output, uint32_t le
     uint16_t base = get_is_high_power_mode() ? CORE0_UP_RATIO_HP : CORE0_UP_RATIO_LP;
     uint16_t ratio;
     switch (freq) {
-        case UINT32_C(192000):
-        case UINT32_C(176400):
+        case UINT32_C(192'000):
+        case UINT32_C(176'400):
             ratio = base >> UINT16_C(2);
             break;
-        case UINT32_C(96000):
-        case UINT32_C(88200):
+        case UINT32_C(96'000):
+        case UINT32_C(88'200):
             ratio = base >> UINT16_C(1);
             break;
-        case UINT32_C(48000):
-        case UINT32_C(44100):
+        case UINT32_C(48'000):
+        case UINT32_C(44'100):
         default:
             ratio = base;
             break;

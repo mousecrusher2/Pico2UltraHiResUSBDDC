@@ -100,7 +100,7 @@ static float upsr_core1_Rch[SIZE_BLOCK_OUT];
 static void set_block_len(void) {
     uint32_t freq_in = active_freq * get_ratio_upsampling_core0(active_freq);
     uint32_t in_len =
-        (uint32_t)((uint64_t)freq_in * CORE1_PROCESS_US / UINT64_C(1000000)); // us -> s
+        (uint32_t)((uint64_t)freq_in * CORE1_PROCESS_US / UINT64_C(1'000'000)); // us -> s
     uint32_t core1_block_len = upsampling_core1_get_block_len();
 
     if (in_len < core1_block_len) {

@@ -162,7 +162,7 @@ uint32_t upsampling_core1_get_block_len(void) {
 
     uint32_t freq_in = active_freq * get_ratio_upsampling_core0(active_freq);
     uint32_t freq_out = freq_in * ratio;
-    if (freq_out == UINT32_C(1536000)) {
+    if (freq_out == UINT32_C(1'536'000)) {
         return UINT32_C(0);
     }
 #if CORE1_FIR_MODE == CORE1_FIR_MODE_POLYPHASE
@@ -170,7 +170,7 @@ uint32_t upsampling_core1_get_block_len(void) {
         return UINT32_C(0);
     }
 #elif CORE1_FIR_MODE == CORE1_FIR_MODE_HALF_BAND
-    if (ratio == UINT16_C(2) && freq_in >= UINT32_C(352800)) {
+    if (ratio == UINT16_C(2) && freq_in >= UINT32_C(352'800)) {
         return UINT32_C(0);
     }
 #endif
@@ -195,8 +195,8 @@ void __not_in_flash_func(upsampling_process_core0)(void) {
     int32_t size_buf = get_size_using(&buffer_ep);
     uint16_t ratio = get_ratio_upsampling_core0(active_freq);
     bool is_44k1_family =
-        (active_freq == UINT32_C(44100) || active_freq == UINT32_C(88200)
-            || active_freq == UINT32_C(176400));
+        (active_freq == UINT32_C(44'100) || active_freq == UINT32_C(88'200)
+            || active_freq == UINT32_C(176'400));
 
     if (size_buf <= INT32_C(0)) {
         return;
@@ -372,27 +372,27 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
     if (ratio == UINT16_C(2)) {
         const CORE1_POLY_PROFILE *profile = nullptr;
         switch (freq_in) {
-            case UINT32_C(88200):
+            case UINT32_C(88'200):
                 profile = get_is_high_power_mode() ? &core1_poly_in88200_to_176400_u2_hp
                                                    : &core1_poly_in88200_to_176400_u2_lp;
                 break;
-            case UINT32_C(96000):
+            case UINT32_C(96'000):
                 profile = get_is_high_power_mode() ? &core1_poly_in96000_to_192000_u2_hp
                                                    : &core1_poly_in96000_to_192000_u2_lp;
                 break;
-            case UINT32_C(176400):
+            case UINT32_C(176'400):
                 profile = get_is_high_power_mode() ? &core1_poly_in176400_to_352800_u2_hp
                                                    : &core1_poly_in176400_to_352800_u2_lp;
                 break;
-            case UINT32_C(192000):
+            case UINT32_C(192'000):
                 profile = get_is_high_power_mode() ? &core1_poly_in192000_to_384000_u2_hp
                                                    : &core1_poly_in192000_to_384000_u2_lp;
                 break;
-            case UINT32_C(352800):
+            case UINT32_C(352'800):
                 profile = get_is_high_power_mode() ? &core1_poly_in352800_to_705600_u2_hp
                                                    : &core1_poly_in352800_to_705600_u2_lp;
                 break;
-            case UINT32_C(384000):
+            case UINT32_C(384'000):
                 profile = get_is_high_power_mode() ? &core1_poly_in384000_to_768000_u2_hp
                                                    : &core1_poly_in384000_to_768000_u2_lp;
                 break;
@@ -411,9 +411,9 @@ uint32_t __not_in_flash_func(upsampling_process_core1)(
     }
 #elif CORE1_FIR_MODE == CORE1_FIR_MODE_HALF_BAND
     bool is_44k1_family =
-        (active_freq == UINT32_C(44100) || active_freq == UINT32_C(88200)
-            || active_freq == UINT32_C(176400));
-    if (ratio == UINT16_C(2) && freq_in >= UINT32_C(352800)) {
+        (active_freq == UINT32_C(44'100) || active_freq == UINT32_C(88'200)
+            || active_freq == UINT32_C(176'400));
+    if (ratio == UINT16_C(2) && freq_in >= UINT32_C(352'800)) {
         const float *hb_even =
             is_44k1_family ? fft_fir_halfband_even_44_hi : fft_fir_halfband_even_48_hi;
         float hb_center =

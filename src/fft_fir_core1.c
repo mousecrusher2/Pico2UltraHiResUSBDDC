@@ -332,7 +332,7 @@ void fft_fir_core1_reset(void) {
 const FFT_FIR_PROFILE *
 fft_fir_core1_select_profile(uint32_t freq, uint16_t ratio, bool is_high_power) {
     switch (freq) {
-        case UINT32_C(44100):
+        case UINT32_C(44'100):
             if (ratio == UINT16_C(8)) {
                 return is_high_power ? &fft_fir_profile_core1_in44100_to_352800_u8_hp
                                      : &fft_fir_profile_core1_in44100_to_352800_u8_lp;
@@ -342,7 +342,7 @@ fft_fir_core1_select_profile(uint32_t freq, uint16_t ratio, bool is_high_power) 
                                      : &fft_fir_profile_core1_in44100_to_176400_u4_lp;
             }
             break;
-        case UINT32_C(88200):
+        case UINT32_C(88'200):
             if (ratio == UINT16_C(4)) {
                 return is_high_power ? &fft_fir_profile_core1_in88200_to_352800_u4_hp
                                      : &fft_fir_profile_core1_in88200_to_352800_u4_lp;
@@ -352,19 +352,19 @@ fft_fir_core1_select_profile(uint32_t freq, uint16_t ratio, bool is_high_power) 
                                      : &fft_fir_profile_core1_in88200_to_176400_u2_lp;
             }
             break;
-        case UINT32_C(176400):
+        case UINT32_C(176'400):
             if (ratio == UINT16_C(2)) {
                 return is_high_power ? &fft_fir_profile_core1_in176400_to_352800_u2_hp
                                      : &fft_fir_profile_core1_in176400_to_352800_u2_lp;
             }
             break;
-        case UINT32_C(352800):
+        case UINT32_C(352'800):
             if (ratio == UINT16_C(2)) {
                 return is_high_power ? &fft_fir_profile_core1_in352800_to_705600_u2_hp
                                      : &fft_fir_profile_core1_in352800_to_705600_u2_lp;
             }
             break;
-        case UINT32_C(48000):
+        case UINT32_C(48'000):
             if (ratio == UINT16_C(8)) {
                 return is_high_power ? &fft_fir_profile_core1_in48000_to_384000_u8_hp
                                      : &fft_fir_profile_core1_in48000_to_384000_u8_lp;
@@ -374,7 +374,7 @@ fft_fir_core1_select_profile(uint32_t freq, uint16_t ratio, bool is_high_power) 
                                      : &fft_fir_profile_core1_in48000_to_192000_u4_lp;
             }
             break;
-        case UINT32_C(96000):
+        case UINT32_C(96'000):
             if (ratio == UINT16_C(4)) {
                 return is_high_power ? &fft_fir_profile_core1_in96000_to_384000_u4_hp
                                      : &fft_fir_profile_core1_in96000_to_384000_u4_lp;
@@ -384,13 +384,13 @@ fft_fir_core1_select_profile(uint32_t freq, uint16_t ratio, bool is_high_power) 
                                      : &fft_fir_profile_core1_in96000_to_192000_u2_lp;
             }
             break;
-        case UINT32_C(192000):
+        case UINT32_C(192'000):
             if (ratio == UINT16_C(2)) {
                 return is_high_power ? &fft_fir_profile_core1_in192000_to_384000_u2_hp
                                      : &fft_fir_profile_core1_in192000_to_384000_u2_lp;
             }
             break;
-        case UINT32_C(384000):
+        case UINT32_C(384'000):
             if (ratio == UINT16_C(2)) {
                 return is_high_power ? &fft_fir_profile_core1_in384000_to_768000_u2_hp
                                      : &fft_fir_profile_core1_in384000_to_768000_u2_lp;

@@ -28,7 +28,7 @@ static inline uint8_t high_byte(int16_t value) {
 
 // float型をint16_t型に飽和変換する int16_tで表せない値をそのまま変換するのは未定義動作
 static inline int16_t float_to_int16_saturating(float in) {
-    return (int16_t)saturation_f32(in, 32767.0F, -32768.0F);
+    return (int16_t)saturation_f32(in, 32'767.0F, -32'768.0F);
 }
 
 void ess_dac_i2c_setup(void) {
@@ -40,7 +40,7 @@ void ess_dac_i2c_setup(void) {
     uint32_t output_fs = active_freq * ratio_core0 * ratio_core1;
 
     if (KIND_ESS_DAC == ES9010K2M) {
-        if (output_fs > UINT32_C(300000)) {
+        if (output_fs > UINT32_C(300'000)) {
             // 内蔵アップサンプリングを使用しない
             i2cbuf[0] = UINT8_C(0x15); // Resister 21
             i2cbuf[1] = UINT8_C(0x01); // bypass OSF
@@ -144,13 +144,13 @@ void ess_dac_i2c_setup(void) {
         i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
         sleep_ms(UINT32_C(1));
 
-        if ((output_fs > UINT32_C(300000)) && (output_fs < UINT32_C(700000))) {
+        if ((output_fs > UINT32_C(300'000)) && (output_fs < UINT32_C(700'000))) {
             // 内蔵アップサンプリングを使用しない
             i2cbuf[0] = UINT8_C(0x5A); // Resister 90: DAC_PATH_CONFIG
             i2cbuf[1] = UINT8_C(0x03); // bypass FIR2x, FIR4x
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
             sleep_ms(UINT32_C(1));
-        } else if (output_fs > UINT32_C(700000)) {
+        } else if (output_fs > UINT32_C(700'000)) {
             // 内蔵アップサンプリングを使用しない
             i2cbuf[0] = UINT8_C(0x5A); // Resister 90: DAC_PATH_CONFIG
             i2cbuf[1] = UINT8_C(0x07); // bypass FIR2x, FIR4x, IIR
@@ -266,13 +266,13 @@ void ess_dac_i2c_setup(void) {
         i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
         sleep_ms(UINT32_C(1));
 
-        if ((output_fs > UINT32_C(300000)) && (output_fs < UINT32_C(700000))) {
+        if ((output_fs > UINT32_C(300'000)) && (output_fs < UINT32_C(700'000))) {
             // 内蔵アップサンプリングを使用しない
             i2cbuf[0] = UINT8_C(0x5A); // Resister 90: DAC_PATH_CONFIG
             i2cbuf[1] = UINT8_C(0x03); // bypass FIR2x, FIR4x
             i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
             sleep_ms(UINT32_C(1));
-        } else if (output_fs > UINT32_C(700000)) {
+        } else if (output_fs > UINT32_C(700'000)) {
             // 内蔵アップサンプリングを使用しない
             i2cbuf[0] = UINT8_C(0x5A); // Resister 90: DAC_PATH_CONFIG
             i2cbuf[1] = UINT8_C(0x07); // bypass FIR2x, FIR4x, IIR

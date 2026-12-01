@@ -23,9 +23,9 @@
 // Core1のPIO分周率はCPUクロックから計算するので、Core1を止めている間に呼ぶ
 void renew_clock(bool is_high_power) {
     switch (active_freq) {
-        case UINT32_C(192000):
-        case UINT32_C(96000):
-        case UINT32_C(48000):
+        case UINT32_C(192'000):
+        case UINT32_C(96'000):
+        case UINT32_C(48'000):
             if (is_high_power) {
                 vreg_set_voltage(V_CORE_HI);
                 busy_wait_us(UINT64_C(100));
@@ -38,9 +38,9 @@ void renew_clock(bool is_high_power) {
                 busy_wait_us(UINT64_C(50));
             }
             break;
-        case UINT32_C(176400):
-        case UINT32_C(88200):
-        case UINT32_C(44100):
+        case UINT32_C(176'400):
+        case UINT32_C(88'200):
+        case UINT32_C(44'100):
         default:
             if (is_high_power) {
                 vreg_set_voltage(V_CORE_HI);
@@ -70,17 +70,17 @@ void renew_clock_idle_down(bool enter) {
     if (enter) {
         // Downclock: LP settings regardless of the logical mode.
         switch (active_freq) {
-            case UINT32_C(192000):
-            case UINT32_C(96000):
-            case UINT32_C(48000):
+            case UINT32_C(192'000):
+            case UINT32_C(96'000):
+            case UINT32_C(48'000):
                 set_sys_clock_khz(SYS_CLOCK_KHZ_LP_48K, true);
                 busy_wait_us(UINT64_C(100));
                 vreg_set_voltage(V_CORE_LO);
                 busy_wait_us(UINT64_C(50));
                 break;
-            case UINT32_C(176400):
-            case UINT32_C(88200):
-            case UINT32_C(44100):
+            case UINT32_C(176'400):
+            case UINT32_C(88'200):
+            case UINT32_C(44'100):
             default:
                 set_sys_clock_khz(SYS_CLOCK_KHZ_LP_44K, true);
                 busy_wait_us(UINT64_C(100));
@@ -97,7 +97,7 @@ void renew_clock_idle_down(bool enter) {
 // DACを設定するためのI2C
 void setup_I2C(void) {
     // run at 100kHz.
-    i2c_init(I2C_PORT, UINT32_C(104) * UINT32_C(1000));
+    i2c_init(I2C_PORT, UINT32_C(104'000));
     gpio_set_function(I2C_SDA, GPIO_FUNC_I2C);
     gpio_set_function(I2C_SCL, GPIO_FUNC_I2C);
     gpio_pull_up(I2C_SDA);
