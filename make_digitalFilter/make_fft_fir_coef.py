@@ -822,6 +822,16 @@ def main(argv: list[str] | None = None) -> None:
         plot_filters(profiles, halfbands, args)
 
 
+def used_fft_lens(profiles: list[FftProfile]) -> list[int]:
+    # FFT lengths the firmware initializes: head always, tail only when it has parts
+    lens = {profile.head_fft_len for profile in profiles}
+    lens |= {profile.tail_fft_len for profile in profiles if profile.tail_parts > 0}
+    for n in lens:
+        if n <= 0 or (n & (n - 1)) != 0:
+            raise ValueError(f"FFT length {n} must be a power of two")
+    return sorted(lens)
+
+
 def write_coefficient_files(
     header_path: Path,
     source_path: Path,
@@ -862,7 +872,13 @@ def write_coefficient_files(
         )
         hf.write(
             "static constexpr uint32_t FFT_FIR_MAX_OUTPUT = "
-            "FFT_FIR_MAX_INPUT * FFT_FIR_MAX_UP_RATIO;\n\n"
+            "FFT_FIR_MAX_INPUT * FFT_FIR_MAX_UP_RATIO;\n"
+        )
+        hf.write("// プロファイルが使うFFTの長さ(2のべき乗)の論理和\n")
+        hf.write(
+            "static constexpr uint32_t FFT_FIR_USED_FFT_LENS = "
+            + " | ".join(f"UINT32_C({n})" for n in used_fft_lens(profiles))
+            + ";\n\n"
         )
         for name, hb in halfbands.items():
             suffix = name.upper()

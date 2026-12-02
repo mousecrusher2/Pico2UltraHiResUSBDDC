@@ -14,6 +14,8 @@ static constexpr uint32_t FFT_FIR_MAX_TAIL_PARTS = UINT32_C(1);
 static constexpr uint32_t FFT_FIR_MAX_FFT_LEN = UINT32_C(512);
 static constexpr uint32_t FFT_FIR_MAX_UP_RATIO = UINT32_C(8);
 static constexpr uint32_t FFT_FIR_MAX_OUTPUT = FFT_FIR_MAX_INPUT * FFT_FIR_MAX_UP_RATIO;
+// プロファイルが使うFFTの長さ(2のべき乗)の論理和
+static constexpr uint32_t FFT_FIR_USED_FFT_LENS = UINT32_C(128) | UINT32_C(256);
 
 static constexpr uint32_t FFT_FIR_HALF_BAND_EVEN_TAPS_44 = UINT32_C(28);
 static constexpr uint32_t FFT_FIR_HALF_BAND_CENTER_INDEX_44 = UINT32_C(13);

@@ -51,6 +51,66 @@ typedef struct {
 
 static FFT_FIR_RFFT_CACHE rfft_cache[FFT_FIR_RFFT_CACHE_SLOTS];
 
+// arm_rfft_fast_f32が対応する長さの論理和
+static constexpr uint32_t FFT_FIR_RFFT_SUPPORTED_LENS =
+    UINT32_C(32) | UINT32_C(64) | UINT32_C(128) | UINT32_C(256) | UINT32_C(512) | UINT32_C(1024)
+    | UINT32_C(2048) | UINT32_C(4096);
+static_assert(
+    (FFT_FIR_USED_FFT_LENS & ~FFT_FIR_RFFT_SUPPORTED_LENS) == UINT32_C(0),
+    "arm_rfft_fast_f32 does not support an FFT length"
+);
+
+// arm_rfft_fast_init_f32はすべての長さのテーブルを参照するので、長さごとの初期化関数を呼ぶ
+// プロファイルが使わない長さは条件が定数の偽になり、その長さのテーブルはリンクされない
+static bool fft_fir_rfft_init(arm_rfft_fast_instance_f32 *inst, uint16_t fft_len) {
+    arm_status status = ARM_MATH_ARGUMENT_ERROR;
+    switch (fft_len) {
+        case UINT16_C(32):
+            if ((FFT_FIR_USED_FFT_LENS & UINT32_C(32)) != UINT32_C(0)) {
+                status = arm_rfft_fast_init_32_f32(inst);
+            }
+            break;
+        case UINT16_C(64):
+            if ((FFT_FIR_USED_FFT_LENS & UINT32_C(64)) != UINT32_C(0)) {
+                status = arm_rfft_fast_init_64_f32(inst);
+            }
+            break;
+        case UINT16_C(128):
+            if ((FFT_FIR_USED_FFT_LENS & UINT32_C(128)) != UINT32_C(0)) {
+                status = arm_rfft_fast_init_128_f32(inst);
+            }
+            break;
+        case UINT16_C(256):
+            if ((FFT_FIR_USED_FFT_LENS & UINT32_C(256)) != UINT32_C(0)) {
+                status = arm_rfft_fast_init_256_f32(inst);
+            }
+            break;
+        case UINT16_C(512):
+            if ((FFT_FIR_USED_FFT_LENS & UINT32_C(512)) != UINT32_C(0)) {
+                status = arm_rfft_fast_init_512_f32(inst);
+            }
+            break;
+        case UINT16_C(1024):
+            if ((FFT_FIR_USED_FFT_LENS & UINT32_C(1024)) != UINT32_C(0)) {
+                status = arm_rfft_fast_init_1024_f32(inst);
+            }
+            break;
+        case UINT16_C(2048):
+            if ((FFT_FIR_USED_FFT_LENS & UINT32_C(2048)) != UINT32_C(0)) {
+                status = arm_rfft_fast_init_2048_f32(inst);
+            }
+            break;
+        case UINT16_C(4096):
+            if ((FFT_FIR_USED_FFT_LENS & UINT32_C(4096)) != UINT32_C(0)) {
+                status = arm_rfft_fast_init_4096_f32(inst);
+            }
+            break;
+        default:
+            break;
+    }
+    return status == ARM_MATH_SUCCESS;
+}
+
 static arm_rfft_fast_instance_f32 *fft_fir_get_rfft(uint16_t fft_len) {
     for (uint32_t i = UINT32_C(0); i < FFT_FIR_RFFT_CACHE_SLOTS; i++) {
         if (rfft_cache[i].ready && rfft_cache[i].fft_len == fft_len) {
@@ -59,7 +119,9 @@ static arm_rfft_fast_instance_f32 *fft_fir_get_rfft(uint16_t fft_len) {
     }
     for (uint32_t i = UINT32_C(0); i < FFT_FIR_RFFT_CACHE_SLOTS; i++) {
         if (!rfft_cache[i].ready) {
-            arm_rfft_fast_init_f32(&rfft_cache[i].inst, fft_len);
+            if (!fft_fir_rfft_init(&rfft_cache[i].inst, fft_len)) {
+                return nullptr;
+            }
             rfft_cache[i].fft_len = fft_len;
             rfft_cache[i].ready = true;
             return &rfft_cache[i].inst;
