@@ -10,7 +10,6 @@
 
 #include <stdint.h>
 
-// ESS DAC Kind
 typedef enum : uint8_t {
     ESS_DAC_NONE = 0,
     ES9010K2M = 1,
@@ -20,7 +19,6 @@ typedef enum : uint8_t {
     ES9039PRO = 5,
 } ESS_DAC_KIND;
 
-// ESS DAC Default ADDR
 static constexpr uint32_t ADDR0_NONE = UINT32_C(0x00);
 static constexpr uint32_t ADDR0_ES9010K2M = UINT32_C(0x90);
 static constexpr uint32_t ADDR0_ES9038Q2M = UINT32_C(0x90);
@@ -37,4 +35,4 @@ void ess_dac_volume(void);
 void ess_dac_mute(void);
 void ess_dac_unmute(void);
 
-#endif
+#endif /* ESS_SPECIFIC_H_ */
