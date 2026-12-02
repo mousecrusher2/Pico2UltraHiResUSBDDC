@@ -86,6 +86,9 @@ add_executable(Pico2UltraHiResUSBDDC
 pico_set_program_name(Pico2UltraHiResUSBDDC "Pico2UltraHiResUSBDDC")
 pico_set_program_version(Pico2UltraHiResUSBDDC "0.1")
 
+# コード・係数・FFTのテーブルをflash(XIP)から読まないよう、起動時にすべてRAMにコピーして実行する
+pico_set_binary_type(Pico2UltraHiResUSBDDC copy_to_ram)
+
 # Generate PIO header
 pico_generate_pio_header(Pico2UltraHiResUSBDDC ${CMAKE_CURRENT_LIST_DIR}/src/i2s.pio)
 
