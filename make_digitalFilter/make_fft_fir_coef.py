@@ -30,12 +30,13 @@ DEFAULT_ATTEN_DB = 145.0
 
 FREQZ_POINTS = 65536
 
-# Equiripple (Parks-McClellan) design search parameters.
-# Optimal designs need ~0.6x the Kaiser window order, so the tap-count
-# search starts below the Kaiser estimate and grows the count from there.
-REMEZ_TAP_FACTOR = 0.60
-REMEZ_TAP_STEP_RATIO = 1.08
-MAX_PASS_RIPPLE_DB = 0.05
+# Passband ripple target: +-PASS_RIPPLE_DB around the center gain (see
+# pass_ripple_db). The tap count of an equiripple design depends on the product
+# of the passband and stopband deviations, so allowing this ripple needs fewer
+# taps than making the passband deviation as small as the stopband one. The
+# ripple appears as pre/post echoes of at most about 20 * log10(deviation / 2):
+# -85 dB for 0.001 dB.
+PASS_RIPPLE_DB = 0.001
 
 
 @dataclass(frozen=True)
@@ -116,13 +117,14 @@ def stop_atten_db(taps: FloatArray, fs_out: float, f_stop: float) -> float:
 
 
 def pass_ripple_db(taps: FloatArray, fs_out: float, f_pass: float) -> float:
+    # The +- ripple around the center gain: half the peak-to-peak ripple.
+    # The DC gain lies on a ripple peak or dip, but the firmware normalizes the
+    # gain, so only the peak-to-peak ripple matters.
     w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=fs_out)
-    pass_mask = w <= f_pass
-    dc_gain = abs(np.sum(taps))
-    if dc_gain <= 0:
+    pass_mag = np.abs(h[w <= f_pass])
+    if np.min(pass_mag) <= 0:
         return 999.0
-    gain_db = 20.0 * np.log10(np.maximum(np.abs(h[pass_mask]) / dc_gain, 1e-12))
-    return float(np.max(np.abs(gain_db)))
+    return float(10.0 * np.log10(np.max(pass_mag) / np.min(pass_mag)))
 
 
 def find_half_gain_freq_db(
@@ -157,46 +159,75 @@ def measure_implemented(taps: FloatArray, spec: Spec) -> tuple[float, float]:
 
 
 def meets_spec(stop_att: float, ripple_db: float, spec: Spec) -> bool:
-    return stop_att >= spec.atten_db and ripple_db <= MAX_PASS_RIPPLE_DB
+    return stop_att >= spec.atten_db and ripple_db <= PASS_RIPPLE_DB
 
 
-def next_taps_count(taps_count: int, up_ratio: int) -> int:
-    next_count = int(
-        np.ceil(max(taps_count + up_ratio, taps_count * REMEZ_TAP_STEP_RATIO))
-    )
-    return align_to_multiple(next_count, up_ratio)
+def pass_deviation() -> float:
+    # The deviation d whose ripple (1 + d) / (1 - d) is +-PASS_RIPPLE_DB
+    ratio = float(10.0 ** (PASS_RIPPLE_DB / 10.0))
+    return (ratio - 1.0) / (ratio + 1.0)
 
 
-def remez_design(spec: Spec, max_taps: int) -> tuple[FloatArray, float] | None:
+def stop_deviation(spec: Spec) -> float:
+    return float(10.0 ** (-spec.atten_db / 20.0))
+
+
+def estimate_phase_len(spec: Spec) -> int:
+    # Kaiser's estimate of the equiripple filter length
+    width = (spec.f_stop - spec.f_pass) / spec.fs_out
+    deviations = pass_deviation() * stop_deviation(spec)
+    taps = (-10.0 * np.log10(deviations) - 13.0) / (14.6 * width) + 1.0
+    return int(np.ceil(taps / spec.up_ratio))
+
+
+def remez_taps(spec: Spec, phase_len: int) -> FloatArray | None:
     # Parks-McClellan optimal design: band edges are taken from the spec
     # exactly, so the transition band lands where it was configured.
-    # Passband/stopband deviations are weighted equally (delta_p = delta_s),
-    # which minimizes the required tap count.
-    fs_out, f_pass, f_stop, up_ratio = (
-        spec.fs_out,
-        spec.f_pass,
-        spec.f_stop,
-        spec.up_ratio,
-    )
-    norm_width = (f_stop - f_pass) / (fs_out / 2.0)
-    kaiser_taps, _ = signal.kaiserord(spec.atten_db, norm_width)
-    start = align_to_multiple(max(2, round(REMEZ_TAP_FACTOR * kaiser_taps)), up_ratio)
-    start = max(2 * up_ratio, min(start, max_taps))
-    bands = [0.0, f_pass, f_stop, fs_out / 2.0]
-    taps_count = start
-    while taps_count <= max_taps:
-        try:
-            taps = signal.remez(taps_count, bands, [1.0, 0.0], fs=fs_out)
-        except ValueError:
-            # remez failed to converge; retry with more taps.
-            taps_count = next_taps_count(taps_count, up_ratio)
-            continue
-        # Scale so that the DC gain is up_ratio (each phase has unity DC gain).
-        taps = taps * up_ratio
+    # The weights make the passband deviation pass_deviation() when the stopband
+    # deviation is stop_deviation(spec).
+    try:
+        taps = signal.remez(
+            phase_len * spec.up_ratio,
+            [0.0, spec.f_pass, spec.f_stop, spec.fs_out / 2.0],
+            [1.0, 0.0],
+            weight=[1.0, pass_deviation() / stop_deviation(spec)],
+            fs=spec.fs_out,
+        )
+    except ValueError:
+        # remez failed to converge
+        return None
+    # Scale so that the DC gain is up_ratio (each phase has unity DC gain).
+    return taps * spec.up_ratio
+
+
+def remez_design(spec: Spec, max_phase_len: int) -> tuple[FloatArray, float] | None:
+    # The smallest phase length that meets the spec: from the estimate, step one
+    # tap per phase down while the spec is met, or up until it is met.
+    # remez fails to converge for a filter much longer than needed, so the
+    # search does not start from max_phase_len.
+    def evaluate(phase_len: int) -> tuple[FloatArray, float] | None:
+        taps = remez_taps(spec, phase_len)
+        if taps is None:
+            return None
         stop_att, ripple_db = measure_implemented(taps, spec)
-        if meets_spec(stop_att, ripple_db, spec):
-            return taps, stop_att
-        taps_count = next_taps_count(taps_count, up_ratio)
+        if not meets_spec(stop_att, ripple_db, spec):
+            return None
+        return taps, stop_att
+
+    phase_len = min(max(1, estimate_phase_len(spec)), max_phase_len)
+    result = evaluate(phase_len)
+    if result is not None:
+        while phase_len > 1:
+            shorter = evaluate(phase_len - 1)
+            if shorter is None:
+                break
+            phase_len -= 1
+            result = shorter
+        return result
+    for longer in range(phase_len + 1, max_phase_len + 1):
+        result = evaluate(longer)
+        if result is not None:
+            return result
     return None
 
 
@@ -228,7 +259,7 @@ def prewarp_firwin(
     return taps
 
 
-def window_design(spec: Spec, max_taps: int) -> tuple[FloatArray, float] | None:
+def window_design(spec: Spec, max_phase_len: int) -> tuple[FloatArray, float] | None:
     # Fallback design path: Kaiser window method with pre-warped cutoff,
     # scanning the tap count up to the block-length budget.
     fs_out, f_pass, f_stop, up_ratio = (
@@ -237,6 +268,7 @@ def window_design(spec: Spec, max_taps: int) -> tuple[FloatArray, float] | None:
         spec.f_stop,
         spec.up_ratio,
     )
+    max_taps = up_ratio * max_phase_len
     norm_width = (f_stop - f_pass) / (fs_out / 2.0)
     taps_guess, beta = signal.kaiserord(spec.atten_db, norm_width)
     taps_guess = align_to_multiple(max(2, int(taps_guess)), up_ratio)
@@ -252,10 +284,9 @@ def window_design(spec: Spec, max_taps: int) -> tuple[FloatArray, float] | None:
 
 def design_filter(spec: Spec) -> tuple[FloatArray, float] | None:
     # Each phase has to fit in one FFT (see BLOCK_LEN)
-    max_taps = spec.up_ratio * BLOCK_LEN
-    result = remez_design(spec, max_taps)
+    result = remez_design(spec, BLOCK_LEN)
     if result is None:
-        result = window_design(spec, max_taps)
+        result = window_design(spec, BLOCK_LEN)
     return result
 
 
