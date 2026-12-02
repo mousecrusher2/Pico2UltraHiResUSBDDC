@@ -29,11 +29,6 @@ static constexpr bool I2S_SLEWRATE_FAST_ENABLE = true;
 
 static constexpr bool I2S_STRENGTH_REINFORCE_ENABLE = true;
 
-// High PowerモードではCore0が最大384kHzのFIRフィルタを使う
-static constexpr uint32_t POWER_MODE_SWITCH_PIN = UINT32_C(0);
-static constexpr bool ALWAYS_HIGH_POWER = true;
-static constexpr bool ALWAYS_LOW_POWER = false;
-
 #define I2C_PORT (i2c1)
 static constexpr uint32_t I2C_SDA = UINT32_C(6);
 static constexpr uint32_t I2C_SCL = UINT32_C(7);
@@ -44,8 +39,7 @@ static constexpr uint32_t I2S_DATA_PIN = UINT32_C(26);
 static constexpr uint32_t I2S_SIDESET_BASE = UINT32_C(27);
 
 // Core0の倍率は44.1/48kHzのときの値(88.2/96kHzは1/2、下限1) 出力は最大384kHz(48kHzの8倍)
-static constexpr uint16_t CORE0_UP_RATIO_HP = UINT16_C(8);
-static constexpr uint16_t CORE0_UP_RATIO_LP = UINT16_C(4);
+static constexpr uint16_t CORE0_UP_RATIO = UINT16_C(8);
 // クリップを防ぐためのゲイン(フィルタに合わせて調整する)
 static constexpr float DEFAULT_GAIN_RATIO = 0.88F;
 
@@ -72,8 +66,9 @@ static constexpr uint64_t BOOT_WAIT_TIME_US = UINT64_C(50'000);
 
 static constexpr uint32_t SYS_CLOCK_KHZ_44K = UINT32_C(336'000);
 static constexpr uint32_t SYS_CLOCK_KHZ_48K = UINT32_C(336'000);
-static constexpr uint32_t SYS_CLOCK_KHZ_LP_44K = UINT32_C(208'000);
-static constexpr uint32_t SYS_CLOCK_KHZ_LP_48K = UINT32_C(208'000);
+// アイドル時に下げるクロック(ENABLE_IDLE_DOWN_CLOCK)
+static constexpr uint32_t SYS_CLOCK_KHZ_IDLE_44K = UINT32_C(208'000);
+static constexpr uint32_t SYS_CLOCK_KHZ_IDLE_48K = UINT32_C(208'000);
 
 #define V_CORE_HI VREG_VOLTAGE_1_25
 #define V_CORE_LO VREG_VOLTAGE_1_05
@@ -89,7 +84,7 @@ static constexpr uint32_t CORE0_WFI_IDLE_US = UINT32_C(1000);
 // この時間(us)以内に音声パケットが届いていれば再生中とみなす
 static constexpr int64_t CORE0_PLAY_DETECT_US = INT64_C(20'000);
 
-// High Powerモードで無音がIDLE_DOWN_DELAY_US(us)続いたとき、一時的にLow Power設定へ下げる
+// 無音がIDLE_DOWN_DELAY_US(us)続いたとき、一時的にクロックをSYS_CLOCK_KHZ_IDLE_*、電圧をV_CORE_LOへ下げる
 // 処理を再開する直前に元のクロックと電圧へ戻す
 static constexpr bool ENABLE_IDLE_DOWN_CLOCK = true;
 static constexpr int64_t IDLE_DOWN_DELAY_US = INT64_C(100'000);
@@ -99,9 +94,7 @@ static constexpr uint64_t CORE0_HOUSEKEEPING_US = UINT64_C(500'000);
 
 static constexpr uint32_t AUDIO_INITIAL_FREQ = UINT32_C(44'100);
 
-static constexpr uint16_t CORE0_UP_RATIO_MAX =
-    CORE0_UP_RATIO_HP > CORE0_UP_RATIO_LP ? CORE0_UP_RATIO_HP : CORE0_UP_RATIO_LP;
-static_assert(CORE0_UP_RATIO_MAX <= UINT16_C(8), "the output is limited to 384kHz");
+static_assert(CORE0_UP_RATIO <= UINT16_C(8), "the output is limited to 384kHz");
 
 static constexpr uint32_t DCDC_MODE_PIN = UINT32_C(23);
 static constexpr uint32_t ONBOARD_LED_PIN = UINT32_C(25);
@@ -162,18 +155,13 @@ extern RINGBUFFER buffer_upsr_data_0; // Core0のメインループが書き込�
 extern AUDIO_STATE audio_state;
 // 信号処理で使うサンプル周波数 Core1を止めている間に、Core0のメインループだけが書き換える
 extern uint32_t active_freq;
-extern atomic_bool is_high_power_mode; // Core0のメインループだけが書き換える
 extern _Atomic uint32_t now_playing; // USBの割り込みだけが書き換える
 
 // general_func.c
 void setup_I2C(void);
 void volume_control(void);
-void renew_clock(bool is_high_power);
+void renew_clock(void);
 void renew_clock_idle_down(bool enter);
-
-[[nodiscard]] static inline bool get_is_high_power_mode(void) {
-    return atomic_load_explicit(&is_high_power_mode, memory_order_relaxed);
-}
 
 [[nodiscard]] static inline int32_t saturation_i32(int32_t in, int32_t max, int32_t min) {
     if (in > max) {
@@ -223,17 +211,16 @@ float_to_int32_saturating_array(const float *input, int32_t *output, uint32_t le
 }
 
 [[nodiscard]] static inline uint16_t get_ratio_upsampling_core0(uint32_t freq) {
-    uint16_t base = get_is_high_power_mode() ? CORE0_UP_RATIO_HP : CORE0_UP_RATIO_LP;
     uint16_t ratio;
     switch (freq) {
         case UINT32_C(96'000):
         case UINT32_C(88'200):
-            ratio = base >> UINT16_C(1);
+            ratio = CORE0_UP_RATIO >> UINT16_C(1);
             break;
         case UINT32_C(48'000):
         case UINT32_C(44'100):
         default:
-            ratio = base;
+            ratio = CORE0_UP_RATIO;
             break;
     }
 

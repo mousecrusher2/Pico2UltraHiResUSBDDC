@@ -1,7 +1,7 @@
 import argparse
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -56,10 +56,9 @@ BLOCK_LARGE = BlockConfig(head_block_len=128, tail_block_len=256, max_tail_parts
 # u==2 style filters: short phase, split 64 head + up to two 64 tail blocks
 BLOCK_SMALL = BlockConfig(head_block_len=64, tail_block_len=64, max_tail_parts=2)
 
-# Default attenuation targets (hp = high power mode, lp = low power mode)
+# Default passband edge and stopband attenuation target
 DEFAULT_PASS_HZ = 20000.0
-DEFAULT_ATTEN_HP_DB = 145.0
-DEFAULT_ATTEN_LP_DB = 120.0
+DEFAULT_ATTEN_DB = 145.0
 
 FREQZ_POINTS = 65536
 
@@ -70,28 +69,6 @@ REMEZ_TAP_FACTOR = 0.60
 REMEZ_TAP_STEP_RATIO = 1.08
 REMEZ_MAX_PASS_RIPPLE_DB = 0.05
 
-# Halfband FIR filter specs
-# need to set "passband < fs_out/4 < stopband"
-HB_44_PASS_HZ = 20000.0
-HB_44_STOP_HZ = 132300.0
-HB_48_PASS_HZ = 20000.0
-HB_48_STOP_HZ = 144000.0
-HB_STOP_ATTEN_DB = 145.0
-
-
-@dataclass(frozen=True, eq=False)
-class Halfband:
-    fs_out: float
-    f_pass: float
-    f_stop: float
-    even_taps: Float32Array
-    center: float
-    center_index: int
-    taps_count: int
-    beta: float
-    stop_att: float
-    taps: FloatArray
-
 
 @dataclass(frozen=True)
 class Spec:
@@ -100,10 +77,7 @@ class Spec:
     f_stop: float
     f_pass: float = DEFAULT_PASS_HZ
     block: BlockConfig = BLOCK_LARGE
-    atten_hp_db: float = DEFAULT_ATTEN_HP_DB
-    atten_lp_db: float = DEFAULT_ATTEN_LP_DB
-    # Power modes that use this filter (hp = high power mode, lp = low power mode)
-    modes: tuple[str, ...] = ("hp", "lp")
+    atten_db: float = DEFAULT_ATTEN_DB
 
     @property
     def name(self) -> str:
@@ -126,7 +100,6 @@ class Spec:
 @dataclass(frozen=True, eq=False)
 class FftProfile:
     spec: Spec
-    suffix: str
     taps: FloatArray
     head_fft_len: int
     head_block_len: int
@@ -143,18 +116,18 @@ class FftProfile:
     gain_ratio: float
 
 
-# Filters drawn in the same figure (variants: suffix -> taps)
+# A filter drawn in one figure
 @dataclass(frozen=True, eq=False)
 class PlotGroup:
     label: str
     fs_out: float
     f_pass: float
     f_stop: float
-    variants: dict[str, FloatArray] = field(default_factory=dict)
+    taps: FloatArray
 
 
 # Core0 upsampling filters for the USB input rates (44.1/48/88.2/96 kHz).
-# The filter name (and thus the exported C symbol fft_fir_profile_<name>_<hp|lp>,
+# The filter name (and thus the exported C symbol fft_fir_profile_<name>,
 # referenced from src/fft_fir_core0.c) is derived from the filter *type* only:
 #   in<fs_in>_to_<fs_out>_u<up_ratio>
 # so changing pass/stop bands or attenuation never breaks the firmware sources.
@@ -164,27 +137,14 @@ class PlotGroup:
 #               44.1/48 kHz input: fs_in - DEFAULT_PASS_HZ, so the images of the
 #               passband are fully rejected. 88.2/96 kHz input: fs_in / 2.
 #   block     : BLOCK_LARGE / BLOCK_SMALL (see presets above)
-#   modes     : the low power mode does u8 as u4 + halfband u2, so u8 is hp only
 CORE0_SPECS = [
     Spec(fs_out=176400.0, up_ratio=4, f_stop=24100.0, block=BLOCK_LARGE),
     Spec(fs_out=176400.0, up_ratio=2, f_stop=44100.0, block=BLOCK_SMALL),
     Spec(fs_out=192000.0, up_ratio=4, f_stop=28000.0, block=BLOCK_LARGE),
     Spec(fs_out=192000.0, up_ratio=2, f_stop=48000.0, block=BLOCK_SMALL),
-    Spec(
-        fs_out=352800.0,
-        up_ratio=8,
-        f_stop=24100.0,
-        block=BLOCK_LARGE,
-        modes=("hp",),
-    ),
+    Spec(fs_out=352800.0, up_ratio=8, f_stop=24100.0, block=BLOCK_LARGE),
     Spec(fs_out=352800.0, up_ratio=4, f_stop=44100.0, block=BLOCK_LARGE),
-    Spec(
-        fs_out=384000.0,
-        up_ratio=8,
-        f_stop=28000.0,
-        block=BLOCK_LARGE,
-        modes=("hp",),
-    ),
+    Spec(fs_out=384000.0, up_ratio=8, f_stop=28000.0, block=BLOCK_LARGE),
     Spec(fs_out=384000.0, up_ratio=4, f_stop=48000.0, block=BLOCK_LARGE),
 ]
 
@@ -384,10 +344,10 @@ def design_lowpass(
     return window_design(fs_out, f_pass, f_stop, up_ratio, atten_db, max_taps)
 
 
-def design_filter(spec: Spec, atten_db: float) -> tuple[FloatArray, float] | None:
+def design_filter(spec: Spec) -> tuple[FloatArray, float] | None:
     max_taps = spec.up_ratio * spec.block.max_phase_len()
     return design_lowpass(
-        spec.fs_out, spec.f_pass, spec.f_stop, spec.up_ratio, atten_db, max_taps
+        spec.fs_out, spec.f_pass, spec.f_stop, spec.up_ratio, spec.atten_db, max_taps
     )
 
 
@@ -472,54 +432,6 @@ def build_head_tail_fft(
     return head_h_fft, tail_h_fft, tail_parts
 
 
-def design_halfband(
-    fs_out: float, f_pass: float, f_stop: float, atten_db: float, max_taps: int = 1023
-) -> Halfband:
-    if f_pass <= 0.0 or f_stop <= 0.0:
-        raise ValueError("halfband pass/stop must be positive")
-    if f_pass >= f_stop:
-        raise ValueError("halfband pass must be below stop")
-    if f_pass >= (fs_out / 4.0) or f_stop < (fs_out / 4.0):
-        raise ValueError("halfband pass/stop must straddle fs_out/4")
-    # The cutoff is pinned to fs_out/4 (that is what makes the odd/even tap
-    # halfband structure work), so the measured attenuation is verified and
-    # the tap count / beta are grown until the configured stop attenuation is
-    # actually achieved.
-    best: tuple[FloatArray, int, float] | None = None
-    taps_guess = signal.kaiserord(atten_db, (f_stop - f_pass) / (fs_out / 2.0))[0]
-    taps = max(7, int(taps_guess))
-    if taps % 2 == 0:
-        taps += 1
-    mod = taps % 4
-    if mod != 3:
-        taps += (3 - mod) % 4
-    beta = signal.kaiserord(atten_db, (f_stop - f_pass) / (fs_out / 2.0))[1]
-    while taps <= max_taps:
-        taps_fir = signal.firwin(taps, fs_out / 4.0, window=("kaiser", beta), fs=fs_out)
-        taps_fir *= 2.0
-        stop_att = measure_stop_atten_db(taps_fir, fs_out, f_stop)
-        if best is None or stop_att > best[2]:
-            best = (taps_fir, taps, stop_att)
-        if stop_att >= atten_db:
-            break
-        taps += 4
-    if best is None:
-        raise ValueError("halfband needs more taps than max_taps")
-    best_taps, taps_count, stop_att = best
-    return Halfband(
-        fs_out=fs_out,
-        f_pass=f_pass,
-        f_stop=f_stop,
-        even_taps=best_taps[::2].astype(np.float32),
-        center=float(best_taps[taps_count // 2]),
-        center_index=(taps_count - 3) // 4,
-        taps_count=taps_count,
-        beta=beta,
-        stop_att=stop_att,
-        taps=best_taps,
-    )
-
-
 def calc_dc_gain(head_h_fft: Float32Array, tail_h_fft: Float32Array) -> float:
     head_dc = head_h_fft[:, 0]
     tail_dc = np.sum(tail_h_fft[:, :, 0], axis=1)
@@ -542,49 +454,42 @@ def add_profiles(
     specs: list[Spec], profiles: list[FftProfile], maxima: dict[str, int]
 ) -> None:
     for spec in specs:
-        attens = {"hp": spec.atten_hp_db, "lp": spec.atten_lp_db}
-        for suffix in spec.modes:
-            result = design_filter(spec, attens[suffix])
-            if result is None:
-                raise RuntimeError(f"Failed to design filter for {spec.name}_{suffix}")
-            taps, stop_att = result
-            taps_count = taps.shape[0]
-            if taps_count % spec.up_ratio != 0:
-                raise RuntimeError("tap count not divisible by up_ratio")
-            phase_len = taps_count // spec.up_ratio
-            head_h_fft, tail_h_fft, tail_parts = build_head_tail_fft(
-                taps, spec.up_ratio, spec.block
+        result = design_filter(spec)
+        if result is None:
+            raise RuntimeError(f"Failed to design filter for {spec.name}")
+        taps, stop_att = result
+        taps_count = taps.shape[0]
+        if taps_count % spec.up_ratio != 0:
+            raise RuntimeError("tap count not divisible by up_ratio")
+        phase_len = taps_count // spec.up_ratio
+        head_h_fft, tail_h_fft, tail_parts = build_head_tail_fft(
+            taps, spec.up_ratio, spec.block
+        )
+        dc_gain = calc_dc_gain(head_h_fft, tail_h_fft)
+        gain_ratio = 1.0 / dc_gain if abs(dc_gain) > 1e-9 else 1.0
+        profiles.append(
+            FftProfile(
+                spec=spec,
+                taps=taps,
+                head_fft_len=spec.head_block_len * 2,
+                head_block_len=spec.head_block_len,
+                tail_fft_len=spec.tail_block_len * 2,
+                tail_block_len=spec.tail_block_len,
+                tail_parts=tail_parts,
+                taps_count=taps_count,
+                phase_len=phase_len,
+                input_len=spec.head_block_len,
+                stop_att=stop_att,
+                head_h_fft=head_h_fft,
+                tail_h_fft=tail_h_fft,
+                dc_gain=dc_gain,
+                gain_ratio=gain_ratio,
             )
-            dc_gain = calc_dc_gain(head_h_fft, tail_h_fft)
-            gain_ratio = 1.0 / dc_gain if abs(dc_gain) > 1e-9 else 1.0
-            profiles.append(
-                FftProfile(
-                    spec=spec,
-                    suffix=suffix,
-                    taps=taps,
-                    head_fft_len=spec.head_block_len * 2,
-                    head_block_len=spec.head_block_len,
-                    tail_fft_len=spec.tail_block_len * 2,
-                    tail_block_len=spec.tail_block_len,
-                    tail_parts=tail_parts,
-                    taps_count=taps_count,
-                    phase_len=phase_len,
-                    input_len=spec.head_block_len,
-                    stop_att=stop_att,
-                    head_h_fft=head_h_fft,
-                    tail_h_fft=tail_h_fft,
-                    dc_gain=dc_gain,
-                    gain_ratio=gain_ratio,
-                )
-            )
-            maxima["up_ratio"] = max(maxima["up_ratio"], spec.up_ratio)
-            maxima["tail_parts"] = max(maxima["tail_parts"], tail_parts)
-            maxima["head_block_len"] = max(
-                maxima["head_block_len"], spec.head_block_len
-            )
-            maxima["tail_block_len"] = max(
-                maxima["tail_block_len"], spec.tail_block_len
-            )
+        )
+        maxima["up_ratio"] = max(maxima["up_ratio"], spec.up_ratio)
+        maxima["tail_parts"] = max(maxima["tail_parts"], tail_parts)
+        maxima["head_block_len"] = max(maxima["head_block_len"], spec.head_block_len)
+        maxima["tail_block_len"] = max(maxima["tail_block_len"], spec.tail_block_len)
 
 
 # ---------------------------------------------------------------------------
@@ -592,36 +497,17 @@ def add_profiles(
 # ---------------------------------------------------------------------------
 
 
-def collect_plot_groups(
-    profiles: list[FftProfile], halfbands: dict[str, Halfband]
-) -> list[PlotGroup]:
-    groups: dict[tuple[str, str], PlotGroup] = {}
-    order: list[tuple[str, str]] = []
-    for p in profiles:
-        spec = p.spec
-        label = spec.name
-        key = ("fft", label)
-        if key not in groups:
-            groups[key] = PlotGroup(
-                label=label,
-                fs_out=spec.fs_out,
-                f_pass=spec.f_pass,
-                f_stop=spec.f_stop,
-            )
-            order.append(key)
-        groups[key].variants[p.suffix] = p.taps
-    for name, hb in halfbands.items():
-        label = f"halfband_{name}"
-        key = ("halfband", label)
-        groups[key] = PlotGroup(
-            label=label,
-            fs_out=hb.fs_out,
-            f_pass=hb.f_pass,
-            f_stop=hb.f_stop,
-            variants={"hb": hb.taps},
+def collect_plot_groups(profiles: list[FftProfile]) -> list[PlotGroup]:
+    return [
+        PlotGroup(
+            label=p.spec.name,
+            fs_out=p.spec.fs_out,
+            f_pass=p.spec.f_pass,
+            f_stop=p.spec.f_stop,
+            taps=p.taps,
         )
-        order.append(key)
-    return [groups[k] for k in order]
+        for p in profiles
+    ]
 
 
 def filter_plot_groups(groups: list[PlotGroup], patterns: list[str]) -> list[PlotGroup]:
@@ -636,17 +522,14 @@ def group_zoom_stop_hz(group: PlotGroup) -> float:
 
 def compute_response(
     group: PlotGroup,
-) -> list[tuple[str, FloatArray, FloatArray, FloatArray]]:
-    responses = []
-    for variant, taps in group.variants.items():
-        w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=group.fs_out)
-        pass_mask = w <= group.f_pass
-        ref = np.max(np.abs(h[pass_mask])) if np.any(pass_mask) else 1.0
-        ref = ref if ref > 0 else 1.0
-        gain_db = 20.0 * np.log10(np.maximum(np.abs(h) / ref, 1e-12))
-        phase_deg = np.degrees(np.unwrap(np.angle(h)))
-        responses.append((variant, w, gain_db, phase_deg))
-    return responses
+) -> tuple[FloatArray, FloatArray, FloatArray]:
+    w, h = signal.freqz(group.taps, worN=FREQZ_POINTS, fs=group.fs_out)
+    pass_mask = w <= group.f_pass
+    ref = np.max(np.abs(h[pass_mask])) if np.any(pass_mask) else 1.0
+    ref = ref if ref > 0 else 1.0
+    gain_db = 20.0 * np.log10(np.maximum(np.abs(h) / ref, 1e-12))
+    phase_deg = np.degrees(np.unwrap(np.angle(h)))
+    return w, gain_db, phase_deg
 
 
 def plot_response_group(group: PlotGroup) -> Figure:
@@ -657,21 +540,15 @@ def plot_response_group(group: PlotGroup) -> Figure:
     f_stop = group.f_stop
     zoom_stop = group_zoom_stop_hz(group)
 
-    for variant, w, gain_db, phase_deg in compute_response(group):
-        color = "C0" if variant == "hp" else ("C1" if variant == "lp" else "C2")
-        style = "-" if variant == "hp" else ("--" if variant == "lp" else "-")
-        for ax in (ax_gain, ax_phase):
-            ax.axvline(group.f_pass, color="g", lw=0.8, ls=":")
-            ax.axvline(f_stop, color="r", lw=0.8, ls=":")
-        ax_gain.plot(w, gain_db, style, color=color, label=variant)
-        ax_phase.plot(w, phase_deg, style, color=color, label=variant)
-        zoom_mask = w <= zoom_stop
-        ax_gain_zoom.plot(
-            w[zoom_mask], gain_db[zoom_mask], style, color=color, label=variant
-        )
-        ax_phase_zoom.plot(
-            w[zoom_mask], phase_deg[zoom_mask], style, color=color, label=variant
-        )
+    w, gain_db, phase_deg = compute_response(group)
+    for ax in (ax_gain, ax_phase):
+        ax.axvline(group.f_pass, color="g", lw=0.8, ls=":")
+        ax.axvline(f_stop, color="r", lw=0.8, ls=":")
+    ax_gain.plot(w, gain_db, color="C0")
+    ax_phase.plot(w, phase_deg, color="C0")
+    zoom_mask = w <= zoom_stop
+    ax_gain_zoom.plot(w[zoom_mask], gain_db[zoom_mask], color="C0")
+    ax_phase_zoom.plot(w[zoom_mask], phase_deg[zoom_mask], color="C0")
 
     for ax in (ax_gain, ax_gain_zoom):
         ax.set_ylim(-200, 10)
@@ -688,8 +565,6 @@ def plot_response_group(group: PlotGroup) -> Figure:
     ax_gain_zoom.set_title(
         f"zoom 0..{int(zoom_stop)} Hz  (green=pass {int(group.f_pass)} Hz, red=stop {int(f_stop)} Hz)"
     )
-    for ax in (ax_gain, ax_gain_zoom):
-        ax.legend(loc="lower left", fontsize=8)
 
     return fig
 
@@ -699,17 +574,9 @@ def sanitize_filename(name: str) -> str:
 
 
 def write_group_csv(group: PlotGroup, path: Path) -> None:
-    responses = compute_response(group)
-    if not responses:
-        return
-    data_cols = [responses[0][1]]
-    header = ["freq_hz"]
-    for variant, _, gain_db, phase_deg in responses:
-        data_cols.append(gain_db)
-        header.append(f"gain_db_{variant}")
-        data_cols.append(phase_deg)
-        header.append(f"phase_deg_{variant}")
-    data = np.column_stack(data_cols)
+    w, gain_db, phase_deg = compute_response(group)
+    data = np.column_stack([w, gain_db, phase_deg])
+    header = ["freq_hz", "gain_db", "phase_deg"]
     meta = (
         f"# label={group.label} fs_out_hz={group.fs_out:.1f} "
         f"passband_hz={group.f_pass:.1f} stopband_hz={group.f_stop:.1f} "
@@ -723,12 +590,8 @@ def write_group_csv(group: PlotGroup, path: Path) -> None:
     print(f"saved {path}")
 
 
-def plot_filters(
-    profiles: list[FftProfile],
-    halfbands: dict[str, Halfband],
-    args: argparse.Namespace,
-) -> None:
-    groups = collect_plot_groups(profiles, halfbands)
+def plot_filters(profiles: list[FftProfile], args: argparse.Namespace) -> None:
+    groups = collect_plot_groups(profiles)
     groups = filter_plot_groups(groups, args.filter)
     if not groups:
         print("no filter matched --filter patterns", file=sys.stderr)
@@ -809,19 +672,13 @@ def main(argv: list[str] | None = None) -> None:
         "tail_parts": 0,
     }
 
-    # The keys are used as the suffix of the exported C symbols.
-    halfbands = {
-        "44": design_halfband(352800.0, HB_44_PASS_HZ, HB_44_STOP_HZ, HB_STOP_ATTEN_DB),
-        "48": design_halfband(384000.0, HB_48_PASS_HZ, HB_48_STOP_HZ, HB_STOP_ATTEN_DB),
-    }
-
     add_profiles(CORE0_SPECS, profiles, maxima)
 
     if not args.plot_only:
-        write_coefficient_files(header_path, source_path, profiles, maxima, halfbands)
+        write_coefficient_files(header_path, source_path, profiles, maxima)
 
     if args.plot or args.save_fig or args.save_csv:
-        plot_filters(profiles, halfbands, args)
+        plot_filters(profiles, args)
 
 
 def used_fft_lens(profiles: list[FftProfile]) -> list[int]:
@@ -839,7 +696,6 @@ def write_coefficient_files(
     source_path: Path,
     profiles: list[FftProfile],
     maxima: dict[str, int],
-    halfbands: dict[str, Halfband],
 ) -> None:
     with header_path.open("w", encoding="utf-8", newline="\n") as hf:
         hf.write("/*\n")
@@ -882,18 +738,6 @@ def write_coefficient_files(
             + " | ".join(f"UINT32_C({n})" for n in used_fft_lens(profiles))
             + ";\n\n"
         )
-        for name, hb in halfbands.items():
-            suffix = name.upper()
-            even_count = hb.even_taps.shape[0]
-            hf.write(
-                f"static constexpr uint32_t FFT_FIR_HALF_BAND_EVEN_TAPS_{suffix} = "
-                f"UINT32_C({even_count});\n"
-            )
-            hf.write(
-                f"static constexpr uint32_t FFT_FIR_HALF_BAND_CENTER_INDEX_{suffix} = "
-                f"UINT32_C({hb.center_index});\n"
-            )
-        hf.write("\n")
         hf.write("typedef struct\n{\n")
         hf.write("    uint32_t fs_out_hz;\n")
         hf.write("    uint32_t passband_hz;\n")
@@ -918,18 +762,13 @@ def write_coefficient_files(
         hf.write("} FFT_FIR_PROFILE;\n\n")
 
         for profile in profiles:
-            name_id = f"{profile.spec.name}_{profile.suffix}"
+            name_id = profile.spec.name
             hf.write(f"extern const float fft_fir_head_{name_id}[];\n")
             if profile.tail_parts > 0:
                 hf.write(f"extern const float fft_fir_tail_{name_id}[];\n")
         hf.write("\n")
-        for name in halfbands:
-            hf.write(f"extern const float fft_fir_halfband_even_{name}[];\n")
-        for name in halfbands:
-            hf.write(f"extern const float fft_fir_halfband_center_{name};\n")
-        hf.write("\n")
         for profile in profiles:
-            name_id = f"{profile.spec.name}_{profile.suffix}"
+            name_id = profile.spec.name
             hf.write(f"extern const FFT_FIR_PROFILE fft_fir_profile_{name_id};\n")
         hf.write("\n#endif\n")
 
@@ -939,7 +778,7 @@ def write_coefficient_files(
         cf.write(" */\n\n")
         cf.write('#include "fft_fir_coef.h"\n\n')
         for profile in profiles:
-            name_id = f"{profile.spec.name}_{profile.suffix}"
+            name_id = profile.spec.name
             cf.write(
                 f"/* {name_id}: taps={profile.taps_count}, phase_len={profile.phase_len}, "
                 f"head_block={profile.head_block_len}, tail_block={profile.tail_block_len}, "
@@ -953,21 +792,9 @@ def write_coefficient_files(
                 cf.write(format_c_array(profile.tail_h_fft))
                 cf.write("\n};\n\n")
 
-        for name, hb in halfbands.items():
-            cf.write(
-                f"/* halfband_{name}: taps={hb.taps_count}, beta={hb.beta:.3f}, "
-                f"stop_att={hb.stop_att:.2f} dB */\n"
-            )
-            cf.write(f"const float fft_fir_halfband_even_{name}[] = {{\n")
-            cf.write(format_c_array(hb.even_taps))
-            cf.write("\n};\n\n")
-            cf.write(
-                f"const float fft_fir_halfband_center_{name} = {hb.center:.9e}f;\n\n"
-            )
-
         for profile in profiles:
             spec = profile.spec
-            name_id = f"{spec.name}_{profile.suffix}"
+            name_id = spec.name
             cf.write(f"const FFT_FIR_PROFILE fft_fir_profile_{name_id} = {{\n")
             cf.write(f"    .fs_out_hz = UINT32_C({int(spec.fs_out)}),\n")
             cf.write(f"    .passband_hz = UINT32_C({int(spec.f_pass)}),\n")

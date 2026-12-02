@@ -325,46 +325,38 @@ void fft_fir_core0_reset(void) {
     memset(&state_R, 0, sizeof(state_R));
 }
 
-// Low Powerモードの8倍は、4倍のフィルタとハーフバンドの2段で行う(upsampling.c)ので、ここでは選ばない
-const FFT_FIR_PROFILE *
-fft_fir_core0_select_profile(uint32_t freq, uint16_t ratio, bool is_high_power) {
+const FFT_FIR_PROFILE *fft_fir_core0_select_profile(uint32_t freq, uint16_t ratio) {
     switch (freq) {
         case UINT32_C(44'100):
-            if (ratio == UINT16_C(8) && is_high_power) {
-                return &fft_fir_profile_in44100_to_352800_u8_hp;
+            if (ratio == UINT16_C(8)) {
+                return &fft_fir_profile_in44100_to_352800_u8;
             }
             if (ratio == UINT16_C(4)) {
-                return is_high_power ? &fft_fir_profile_in44100_to_176400_u4_hp
-                                     : &fft_fir_profile_in44100_to_176400_u4_lp;
+                return &fft_fir_profile_in44100_to_176400_u4;
             }
             break;
         case UINT32_C(88'200):
             if (ratio == UINT16_C(4)) {
-                return is_high_power ? &fft_fir_profile_in88200_to_352800_u4_hp
-                                     : &fft_fir_profile_in88200_to_352800_u4_lp;
+                return &fft_fir_profile_in88200_to_352800_u4;
             }
             if (ratio == UINT16_C(2)) {
-                return is_high_power ? &fft_fir_profile_in88200_to_176400_u2_hp
-                                     : &fft_fir_profile_in88200_to_176400_u2_lp;
+                return &fft_fir_profile_in88200_to_176400_u2;
             }
             break;
         case UINT32_C(48'000):
-            if (ratio == UINT16_C(8) && is_high_power) {
-                return &fft_fir_profile_in48000_to_384000_u8_hp;
+            if (ratio == UINT16_C(8)) {
+                return &fft_fir_profile_in48000_to_384000_u8;
             }
             if (ratio == UINT16_C(4)) {
-                return is_high_power ? &fft_fir_profile_in48000_to_192000_u4_hp
-                                     : &fft_fir_profile_in48000_to_192000_u4_lp;
+                return &fft_fir_profile_in48000_to_192000_u4;
             }
             break;
         case UINT32_C(96'000):
             if (ratio == UINT16_C(4)) {
-                return is_high_power ? &fft_fir_profile_in96000_to_384000_u4_hp
-                                     : &fft_fir_profile_in96000_to_384000_u4_lp;
+                return &fft_fir_profile_in96000_to_384000_u4;
             }
             if (ratio == UINT16_C(2)) {
-                return is_high_power ? &fft_fir_profile_in96000_to_192000_u2_hp
-                                     : &fft_fir_profile_in96000_to_192000_u2_lp;
+                return &fft_fir_profile_in96000_to_192000_u2;
             }
             break;
         default:

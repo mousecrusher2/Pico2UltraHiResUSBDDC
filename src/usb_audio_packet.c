@@ -103,8 +103,6 @@ void process_usb_audio_packet(const uint16_t *data, uint32_t byte_length) {
     static float ep_Lch[SIZE_EP_BUFFER];
     static float ep_Rch[SIZE_EP_BUFFER];
     static uint32_t last_freq = UINT32_C(0);
-    static uint16_t last_ratio = UINT16_C(0);
-    static bool last_power = false;
     static float fft_gain_ratio = 1.0F;
 
     uint32_t freq = atomic_load_explicit(&audio_state.freq, memory_order_relaxed);
@@ -113,16 +111,12 @@ void process_usb_audio_packet(const uint16_t *data, uint32_t byte_length) {
 
     atomic_fetch_add_explicit(&now_playing, UINT32_C(1), memory_order_relaxed);
 
-    bool power_mode = get_is_high_power_mode();
-    uint16_t ratio = get_ratio_upsampling_core0(freq);
-    if (freq != last_freq || ratio != last_ratio || power_mode != last_power) {
-        // Low Powerモードの8倍は、4倍のフィルタとハーフバンドの2段で行う(upsampling.c)
-        uint16_t fft_ratio = (ratio == UINT16_C(8) && !power_mode) ? UINT16_C(4) : ratio;
-        const FFT_FIR_PROFILE *profile = fft_fir_core0_select_profile(freq, fft_ratio, power_mode);
+    // 倍率は周波数だけで決まるので、周波数が変わったときにプロファイルを選び直す
+    if (freq != last_freq) {
+        const FFT_FIR_PROFILE *profile =
+            fft_fir_core0_select_profile(freq, get_ratio_upsampling_core0(freq));
         fft_gain_ratio = profile ? profile->gain_ratio : 1.0F;
         last_freq = freq;
-        last_ratio = ratio;
-        last_power = power_mode;
     }
 
     float volume = atomic_load_explicit(&audio_state.vol_float, memory_order_relaxed);

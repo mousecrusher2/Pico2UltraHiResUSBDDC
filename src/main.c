@@ -23,8 +23,7 @@
 #include "upsampling.h"
 #include "usb_device_control.h"
 
-atomic_bool is_high_power_mode = true;
-static bool idle_clock_down = false; // High Powerモードだがアイドル中でLow Power設定を適用中
+static bool idle_clock_down = false; // アイドル中でクロックと電圧を下げている
 
 static struct repeating_timer timer0; // __wfi()から定期的に復帰する
 
@@ -97,15 +96,14 @@ static void pause_core1_and_clear_audio(void) {
     clear_upsampling_state();
 }
 
-// 周波数とパワーモードを変更する
-static void change_audio_config(uint32_t freq, bool is_high_power) {
+// 周波数を変更する
+static void change_audio_config(uint32_t freq) {
     if (USE_ESS_DAC && KIND_ESS_DAC == ES9038Q2M) {
         ess_dac_mute();
     }
     pause_core1_and_clear_audio();
     active_freq = freq;
-    atomic_store_explicit(&is_high_power_mode, is_high_power, memory_order_relaxed);
-    renew_clock(is_high_power);
+    renew_clock();
     idle_clock_down = false;
     core1_resume();
 }
@@ -115,7 +113,7 @@ static void core0_housekeeping(void) {
     // ホストから要求された周波数に切り替える
     uint32_t requested_freq = atomic_load_explicit(&audio_state.freq, memory_order_relaxed);
     if (requested_freq != active_freq) {
-        change_audio_config(requested_freq, get_is_high_power_mode());
+        change_audio_config(requested_freq);
         last_audio_time_us = time_us_64(); // すぐに再生が始まるので、クロックを下げない
     }
 
@@ -136,14 +134,6 @@ static void core0_housekeeping(void) {
         return;
     }
     next_housekeeping_us = now_us + CORE0_HOUSEKEEPING_US;
-
-    bool is_high_power =
-        (gpio_get(POWER_MODE_SWITCH_PIN) || ALWAYS_HIGH_POWER) && (!ALWAYS_LOW_POWER);
-    if (is_high_power != get_is_high_power_mode()) {
-        change_audio_config(active_freq, is_high_power);
-    }
-
-    gpio_put(ONBOARD_LED_PIN, is_high_power);
 
     // 再生停止時にバッファとフィルタの状態をクリアする
     uint32_t now_playing_new = atomic_load_explicit(&now_playing, memory_order_relaxed);
@@ -188,10 +178,6 @@ int main(void) {
     atomic_store_explicit(&audio_state.bit_depth, UINT32_C(16), memory_order_relaxed);
     audio_state.mute = false;
 
-    gpio_init(POWER_MODE_SWITCH_PIN);
-    gpio_set_dir(POWER_MODE_SWITCH_PIN, GPIO_IN);
-    gpio_pull_down(POWER_MODE_SWITCH_PIN);
-
     gpio_init(ONBOARD_LED_PIN);
     gpio_set_dir(ONBOARD_LED_PIN, GPIO_OUT);
     gpio_put(ONBOARD_LED_PIN, true);
@@ -224,14 +210,14 @@ int main(void) {
         usb_sound_card_task();
         core0_housekeeping();
 
-        // High Powerモードのアイドル時クロックダウン
+        // アイドル時クロックダウン
         // 処理を再開するときはアップサンプリングの前に元のクロック・電圧へ戻す
-        if (ENABLE_IDLE_DOWN_CLOCK && (idle_clock_down || get_is_high_power_mode())) {
+        if (ENABLE_IDLE_DOWN_CLOCK) {
             bool work_pending = (get_size_using(&buffer_ep) > INT32_C(0))
                                 || (get_size_using(&buffer_upsr_data_0) > INT32_C(0))
                                 || atomic_load_explicit(&enable_output, memory_order_relaxed);
             bool audio_recent = ((int64_t)(time_us_64() - last_audio_time_us) < IDLE_DOWN_DELAY_US);
-            bool want_down = get_is_high_power_mode() && !work_pending && !audio_recent;
+            bool want_down = !work_pending && !audio_recent;
             if (USE_ESS_DAC
                 && (i2c_dma_is_busy()
                     || (i2c_ringbuf_get_size_using(&i2c_ringbuffer0) > UINT32_C(0)))) {

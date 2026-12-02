@@ -105,19 +105,14 @@ DAC ENABLE(PCM5102では不要)
 
 - DAC ENABLE PIN : GP5
 
-パワーモード切替(オプション)
-
-- POWERMODE SW PIN : GP0
-パワーモード切替を使用する際は、ALWAYS_HIGH_POWERおよびALWAYS_LOW_POWERをfalseにしてください。
-
 ### アップサンプリング設定
 
 デフォルトでは 384kHz/352.8kHz になっています。
 
-| 出力サンプルレート | CORE0_UP_RATIO_HP |
-| ------------------ | ----------------- |
-| 384kHz/352.8kHz    | 8                 |
-| 192kHz/176.4kHz    | 4                 |
+| 出力サンプルレート | CORE0_UP_RATIO |
+| ------------------ | -------------- |
+| 384kHz/352.8kHz    | 8              |
+| 192kHz/176.4kHz    | 4              |
 
 ---
 

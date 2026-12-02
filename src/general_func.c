@@ -21,44 +21,29 @@
 
 // CPUクロックを再設定する
 // Core1のPIO分周率はCPUクロックから計算するので、Core1を止めている間に呼ぶ
-void renew_clock(bool is_high_power) {
+void renew_clock(void) {
     switch (active_freq) {
         case UINT32_C(192'000):
         case UINT32_C(96'000):
         case UINT32_C(48'000):
-            if (is_high_power) {
-                vreg_set_voltage(V_CORE_HI);
-                busy_wait_us(UINT64_C(100));
-                set_sys_clock_khz(SYS_CLOCK_KHZ_48K, true);
-                busy_wait_us(UINT64_C(50));
-            } else {
-                set_sys_clock_khz(SYS_CLOCK_KHZ_LP_48K, true);
-                busy_wait_us(UINT64_C(100));
-                vreg_set_voltage(V_CORE_LO);
-                busy_wait_us(UINT64_C(50));
-            }
+            vreg_set_voltage(V_CORE_HI);
+            busy_wait_us(UINT64_C(100));
+            set_sys_clock_khz(SYS_CLOCK_KHZ_48K, true);
+            busy_wait_us(UINT64_C(50));
             break;
         case UINT32_C(176'400):
         case UINT32_C(88'200):
         case UINT32_C(44'100):
         default:
-            if (is_high_power) {
-                vreg_set_voltage(V_CORE_HI);
-                busy_wait_us(UINT64_C(100));
-                set_sys_clock_khz(SYS_CLOCK_KHZ_44K, true);
-                busy_wait_us(UINT64_C(50));
-            } else {
-                set_sys_clock_khz(SYS_CLOCK_KHZ_LP_44K, true);
-                busy_wait_us(UINT64_C(100));
-                vreg_set_voltage(V_CORE_LO);
-                busy_wait_us(UINT64_C(50));
-            }
+            vreg_set_voltage(V_CORE_HI);
+            busy_wait_us(UINT64_C(100));
+            set_sys_clock_khz(SYS_CLOCK_KHZ_44K, true);
+            busy_wait_us(UINT64_C(50));
             break;
     }
 }
 
-// High Powerモードのアイドル時に、一時的にLow Powerのクロック・電圧設定へ切り替える
-// is_high_power_modeは変更しないため、アップサンプリング倍率は維持される
+// アイドル時に、一時的にクロックと電圧を下げる 戻すときはrenew_clockと同じ設定にする
 // renew_clockと同様、Core1を止めている間に呼ぶ
 void renew_clock_idle_down(bool enter) {
     if (enter) {
@@ -66,7 +51,7 @@ void renew_clock_idle_down(bool enter) {
             case UINT32_C(192'000):
             case UINT32_C(96'000):
             case UINT32_C(48'000):
-                set_sys_clock_khz(SYS_CLOCK_KHZ_LP_48K, true);
+                set_sys_clock_khz(SYS_CLOCK_KHZ_IDLE_48K, true);
                 busy_wait_us(UINT64_C(100));
                 vreg_set_voltage(V_CORE_LO);
                 busy_wait_us(UINT64_C(50));
@@ -75,14 +60,14 @@ void renew_clock_idle_down(bool enter) {
             case UINT32_C(88'200):
             case UINT32_C(44'100):
             default:
-                set_sys_clock_khz(SYS_CLOCK_KHZ_LP_44K, true);
+                set_sys_clock_khz(SYS_CLOCK_KHZ_IDLE_44K, true);
                 busy_wait_us(UINT64_C(100));
                 vreg_set_voltage(V_CORE_LO);
                 busy_wait_us(UINT64_C(50));
                 break;
         }
     } else {
-        renew_clock(get_is_high_power_mode());
+        renew_clock();
     }
 }
 
