@@ -63,14 +63,13 @@ class FftProfile:
     # Measured with the float32 coefficients
     stop_att: float
     h_fft: Float32Array
-    dc_gain: float
-    gain_ratio: float
 
 
 # A filter drawn in one figure
 @dataclass(frozen=True, eq=False)
 class PlotGroup:
     label: str
+    fs_in: float
     fs_out: float
     f_pass: float
     f_stop: float
@@ -158,6 +157,12 @@ def measure_implemented(taps: FloatArray, spec: Spec) -> tuple[float, float]:
     )
 
 
+def normalize_dc_gain(taps: FloatArray, up_ratio: int) -> FloatArray:
+    # Scale so that the DC gain is up_ratio, i.e. the phases average unity DC
+    # gain, so that the firmware needs no gain correction
+    return taps * (up_ratio / np.sum(taps))
+
+
 def meets_spec(stop_att: float, ripple_db: float, spec: Spec) -> bool:
     return stop_att >= spec.atten_db and ripple_db <= PASS_RIPPLE_DB
 
@@ -196,8 +201,7 @@ def remez_taps(spec: Spec, phase_len: int) -> FloatArray | None:
     except ValueError:
         # remez failed to converge
         return None
-    # Scale so that the DC gain is up_ratio (each phase has unity DC gain).
-    return taps * spec.up_ratio
+    return normalize_dc_gain(taps, spec.up_ratio)
 
 
 def remez_design(spec: Spec, max_phase_len: int) -> tuple[FloatArray, float] | None:
@@ -275,7 +279,9 @@ def window_design(spec: Spec, max_phase_len: int) -> tuple[FloatArray, float] | 
     taps_guess = min(taps_guess, max_taps)
 
     for taps_count in range(taps_guess, max_taps + 1, up_ratio):
-        taps = prewarp_firwin(taps_count, fs_out, f_pass, f_stop, beta) * up_ratio
+        taps = normalize_dc_gain(
+            prewarp_firwin(taps_count, fs_out, f_pass, f_stop, beta), up_ratio
+        )
         stop_att, ripple_db = measure_implemented(taps, spec)
         if meets_spec(stop_att, ripple_db, spec):
             return taps, stop_att
@@ -339,11 +345,6 @@ def implemented_taps(h_fft: Float32Array) -> FloatArray:
     return taps
 
 
-def calc_dc_gain(h_fft: Float32Array) -> float:
-    # Average DC gain of the phases (bin 0 of each spectrum)
-    return float(np.mean(h_fft[:, 0]))
-
-
 def format_c_array(
     values: Float32Array, indent: str = "    ", per_line: int = 4
 ) -> str:
@@ -367,7 +368,11 @@ def add_profiles(specs: list[Spec]) -> list[FftProfile]:
             )
         taps, stop_att = result
         h_fft = build_phase_fft(taps, spec.up_ratio)
-        dc_gain = calc_dc_gain(h_fft)
+        # The phases average unity DC gain (bin 0 of each spectrum) after the
+        # rounding to float32 too
+        dc_gain = float(np.mean(h_fft[:, 0]))
+        if abs(dc_gain - 1.0) > 1e-6:
+            raise RuntimeError(f"{spec.name}: DC gain {dc_gain} is not 1")
         profiles.append(
             FftProfile(
                 spec=spec,
@@ -376,8 +381,6 @@ def add_profiles(specs: list[Spec]) -> list[FftProfile]:
                 phase_len=taps.shape[0] // spec.up_ratio,
                 stop_att=stop_att,
                 h_fft=h_fft,
-                dc_gain=dc_gain,
-                gain_ratio=1.0 / dc_gain if abs(dc_gain) > 1e-9 else 1.0,
             )
         )
     return profiles
@@ -392,6 +395,7 @@ def collect_plot_groups(profiles: list[FftProfile]) -> list[PlotGroup]:
     return [
         PlotGroup(
             label=p.spec.name,
+            fs_in=p.spec.fs_out / p.spec.up_ratio,
             fs_out=p.spec.fs_out,
             f_pass=p.spec.f_pass,
             f_stop=p.spec.f_stop,
@@ -428,13 +432,24 @@ def plot_response_group(group: PlotGroup) -> Figure:
     ax_gain, ax_gain_zoom = axes[0, 0], axes[0, 1]
     ax_phase, ax_phase_zoom = axes[1, 0], axes[1, 1]
     fs = group.fs_out
-    f_stop = group.f_stop
     zoom_stop = group_zoom_stop_hz(group)
 
+    # The stopband edge has to be at or above the input Nyquist frequency, and
+    # at or below the lower edge of the first image of the passband. The stop
+    # line is drawn last to stay visible where it coincides with either.
+    references = [
+        (group.f_pass, "g", ":", "pass"),
+        (group.fs_in / 2.0, "k", "--", "input Nyquist"),
+        (group.fs_in - group.f_pass, "m", "--", "first image"),
+        (group.f_stop, "r", ":", "stop"),
+    ]
+    for ax in (ax_gain, ax_gain_zoom, ax_phase, ax_phase_zoom):
+        for freq, color, style, name in references:
+            ax.axvline(
+                freq, color=color, lw=0.8, ls=style, label=f"{name} {int(freq)} Hz"
+            )
+
     w, gain_db, phase_deg = compute_response(group)
-    for ax in (ax_gain, ax_phase):
-        ax.axvline(group.f_pass, color="g", lw=0.8, ls=":")
-        ax.axvline(f_stop, color="r", lw=0.8, ls=":")
     ax_gain.plot(w, gain_db, color="C0")
     ax_phase.plot(w, phase_deg, color="C0")
     zoom_mask = w <= zoom_stop
@@ -453,9 +468,8 @@ def plot_response_group(group: PlotGroup) -> Figure:
         ax.set_xlim(0, zoom_stop)
 
     ax_gain.set_title(f"{group.label} (fs={int(fs)} Hz)")
-    ax_gain_zoom.set_title(
-        f"zoom 0..{int(zoom_stop)} Hz  (green=pass {int(group.f_pass)} Hz, red=stop {int(f_stop)} Hz)"
-    )
+    ax_gain_zoom.set_title(f"zoom 0..{int(zoom_stop)} Hz")
+    ax_gain_zoom.legend(loc="upper right", fontsize="small")
 
     return fig
 
@@ -602,12 +616,11 @@ def write_coefficient_files(
         hf.write("    uint16_t up_ratio;\n")
         hf.write("    uint16_t phase_len;\n")
         hf.write("    uint16_t taps;\n")
-        hf.write("    float dc_gain;\n")
-        hf.write("    float gain_ratio;\n")
         hf.write(
             "    // 位相ごとのタップを0で埋めてFFT_FIR_FFT_LENの長さにしてFFTし、"
             "arm_rfft_fast_f32の出力と同じ形式で並べたもの\n"
         )
+        hf.write("    // 位相ごとのDCゲインの平均は1にしてある\n")
         hf.write("    const float *h_fft;\n")
         hf.write("} FFT_FIR_PROFILE;\n\n")
 
@@ -646,8 +659,6 @@ def write_coefficient_files(
             cf.write(f"    .up_ratio = UINT16_C({spec.up_ratio}),\n")
             cf.write(f"    .phase_len = UINT16_C({profile.phase_len}),\n")
             cf.write(f"    .taps = UINT16_C({profile.taps_count}),\n")
-            cf.write(f"    .dc_gain = {profile.dc_gain:.9e}f,\n")
-            cf.write(f"    .gain_ratio = {profile.gain_ratio:.9e}f,\n")
             cf.write(f"    .h_fft = fft_fir_h_{name_id},\n")
             cf.write("};\n\n")
 

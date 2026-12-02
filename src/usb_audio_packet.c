@@ -15,8 +15,6 @@
 #include <arm_math.h>
 
 #include "common.h"
-#include "fft_fir_coef.h"
-#include "fft_fir_core0.h"
 #include "ringbuffer.h"
 
 static uint32_t buffer_length_limiter(uint32_t freq, uint32_t length) {
@@ -102,8 +100,6 @@ void process_usb_audio_packet(const uint16_t *data, uint32_t byte_length) {
 
     static float ep_Lch[SIZE_EP_BUFFER];
     static float ep_Rch[SIZE_EP_BUFFER];
-    static uint32_t last_freq = UINT32_C(0);
-    static float fft_gain_ratio = 1.0F;
 
     uint32_t freq = atomic_load_explicit(&audio_state.freq, memory_order_relaxed);
     uint32_t bit_depth = atomic_load_explicit(&audio_state.bit_depth, memory_order_relaxed);
@@ -111,16 +107,8 @@ void process_usb_audio_packet(const uint16_t *data, uint32_t byte_length) {
 
     atomic_fetch_add_explicit(&now_playing, UINT32_C(1), memory_order_relaxed);
 
-    // 倍率は周波数だけで決まるので、周波数が変わったときにプロファイルを選び直す
-    if (freq != last_freq) {
-        const FFT_FIR_PROFILE *profile =
-            fft_fir_core0_select_profile(freq, get_ratio_upsampling_core0(freq));
-        fft_gain_ratio = profile ? profile->gain_ratio : 1.0F;
-        last_freq = freq;
-    }
-
     float volume = atomic_load_explicit(&audio_state.vol_float, memory_order_relaxed);
-    float scale = volume * DEFAULT_GAIN_RATIO * fft_gain_ratio;
+    float scale = volume * DEFAULT_GAIN_RATIO;
     arm_scale_f32(ep_Lch, scale, ep_Lch, length);
     arm_scale_f32(ep_Rch, scale, ep_Rch, length);
 

@@ -22,9 +22,8 @@ typedef struct
     uint16_t up_ratio;
     uint16_t phase_len;
     uint16_t taps;
-    float dc_gain;
-    float gain_ratio;
     // 位相ごとのタップを0で埋めてFFT_FIR_FFT_LENの長さにしてFFTし、arm_rfft_fast_f32の出力と同じ形式で並べたもの
+    // 位相ごとのDCゲインの平均は1にしてある
     const float *h_fft;
 } FFT_FIR_PROFILE;
 
