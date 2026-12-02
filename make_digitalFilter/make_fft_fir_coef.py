@@ -161,21 +161,23 @@ class PlotGroup:
 #   fs_out    : output sample rate [Hz]
 #   up_ratio  : interpolation factor
 #   f_stop    : stopband edge [Hz]  (passband edge uses DEFAULT_PASS_HZ)
+#               44.1/48 kHz input: fs_in - DEFAULT_PASS_HZ, so the images of the
+#               passband are fully rejected. 88.2/96 kHz input: fs_in / 2.
 #   block     : BLOCK_LARGE / BLOCK_SMALL (see presets above)
 #   modes     : the low power mode does u8 as u4 + halfband u2, so u8 is hp only
 CORE0_SPECS = [
-    Spec(fs_out=176400.0, up_ratio=4, f_stop=28000.0, block=BLOCK_LARGE),
+    Spec(fs_out=176400.0, up_ratio=4, f_stop=24100.0, block=BLOCK_LARGE),
     Spec(fs_out=176400.0, up_ratio=2, f_stop=44100.0, block=BLOCK_SMALL),
     Spec(fs_out=192000.0, up_ratio=4, f_stop=28000.0, block=BLOCK_LARGE),
     Spec(fs_out=192000.0, up_ratio=2, f_stop=48000.0, block=BLOCK_SMALL),
     Spec(
         fs_out=352800.0,
         up_ratio=8,
-        f_stop=28000.0,
+        f_stop=24100.0,
         block=BLOCK_LARGE,
         modes=("hp",),
     ),
-    Spec(fs_out=352800.0, up_ratio=4, f_stop=48000.0, block=BLOCK_LARGE),
+    Spec(fs_out=352800.0, up_ratio=4, f_stop=44100.0, block=BLOCK_LARGE),
     Spec(
         fs_out=384000.0,
         up_ratio=8,
