@@ -10,8 +10,6 @@
 #include <stdint.h>
 #include <string.h>
 
-#include <pico.h>
-
 #include "common.h"
 #include "fft_fir_coef.h"
 #include "fft_fir_core0.h"
@@ -38,7 +36,7 @@ static CORE1_POLY_STATE core1_poly_state_L;
 static CORE1_POLY_STATE core1_poly_state_R;
 static const CORE1_POLY_PROFILE *core1_poly_profile_active;
 
-static void __not_in_flash_func(halfband_interp2)(
+static void halfband_interp2(
     const float *input,
     float *output,
     uint32_t length,
@@ -105,7 +103,7 @@ void clear_bq_filter_delay(void) {
     fft_fir_core1_reset();
 }
 
-static void __not_in_flash_func(polyphase_interp2)(
+static void polyphase_interp2(
     const CORE1_POLY_PROFILE *profile,
     const float *input,
     float *output,
@@ -181,7 +179,7 @@ static float fft_stage1_R[FFT_FIR_MAX_OUTPUT];
 static float fft_output_L[FFT_FIR_MAX_OUTPUT];
 static float fft_output_R[FFT_FIR_MAX_OUTPUT];
 
-void __not_in_flash_func(upsampling_process_core0)(void) {
+void upsampling_process_core0(void) {
     int32_t size_buf = get_size_using(&buffer_ep);
     uint16_t ratio = get_ratio_upsampling_core0(active_freq);
     bool is_44k1_family =
@@ -337,13 +335,8 @@ single_stage:
     ringbuf_write_array(fft_output_L, fft_output_R, produced, &buffer_upsr_data_0);
 }
 
-uint32_t __not_in_flash_func(upsampling_process_core1)(
-    float *in_L,
-    float *in_R,
-    float *out_L,
-    float *out_R,
-    uint32_t length
-) {
+uint32_t
+upsampling_process_core1(float *in_L, float *in_R, float *out_L, float *out_R, uint32_t length) {
     uint16_t ratio = get_ratio_upsampling_core1();
     if (ratio <= UINT16_C(1)) {
         memcpy(out_L, in_L, sizeof(float) * length);

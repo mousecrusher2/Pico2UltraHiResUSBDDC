@@ -56,7 +56,7 @@ static inline uint32_t *get_block(uint32_t count) {
 // 制御チャンネルがnext_blockを渡し終えたときと、データチャンネルがnullptrを受け取って止まったときに呼ばれる
 // 渡したブロックを送り終える前に、その次のブロックをnext_blockに書き込む
 // 間に合わなければ同じブロックがもう一度送られるが、送信中のブロックを空きと誤解することはない
-static void __not_in_flash_func(i2s_dma_irq_handler)(void) {
+static void i2s_dma_irq_handler(void) {
     bool is_handed = dma_channel_get_irq0_status(ctrl_ch);
     bool is_stopped = dma_channel_get_irq0_status(data_ch);
     // DMAが読み終わる前に、ブロックを空きにしないようにする
@@ -151,34 +151,34 @@ void i2s_dma_prepare(uint32_t block_len) {
     dma_debug_hw->ch[data_ch].dbg_ctdreq = UINT32_C(0);
 }
 
-uint32_t *__not_in_flash_func(i2s_dma_get_free_block)(void) {
+uint32_t *i2s_dma_get_free_block(void) {
     if (i2s_dma_get_pending() >= DEPTH_DMA_TX_BUFFER) {
         return nullptr;
     }
     return get_block(atomic_load_explicit(&submitted_count, memory_order_relaxed));
 }
 
-void __not_in_flash_func(i2s_dma_submit_block)(void) {
+void i2s_dma_submit_block(void) {
     // 割り込みがブロックをDMAに渡す前に、データの書き込みを完了させる
     __dmb();
     uint32_t submitted = atomic_load_explicit(&submitted_count, memory_order_relaxed);
     atomic_store_explicit(&submitted_count, submitted + UINT32_C(1), memory_order_release);
 }
 
-uint32_t __not_in_flash_func(i2s_dma_get_pending)(void) {
+uint32_t i2s_dma_get_pending(void) {
     uint32_t submitted = atomic_load_explicit(&submitted_count, memory_order_relaxed);
     uint32_t released = atomic_load_explicit(&released_count, memory_order_acquire);
     return submitted - released;
 }
 
-void __not_in_flash_func(i2s_dma_start)(void) {
+void i2s_dma_start(void) {
     atomic_store_explicit(&is_running, true, memory_order_relaxed);
     __dmb();
     // next_blockはnullptrなのでまだ何も送られないが、データチャンネルの割り込みが最初のブロックを渡す
     dma_channel_start(ctrl_ch);
 }
 
-bool __not_in_flash_func(i2s_dma_is_running)(void) {
+bool i2s_dma_is_running(void) {
     return atomic_load_explicit(&is_running, memory_order_acquire);
 }
 

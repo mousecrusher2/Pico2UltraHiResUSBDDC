@@ -11,7 +11,6 @@
 #include <string.h>
 
 #include <arm_math.h>
-#include <pico.h>
 
 #include "fft_fir_coef.h"
 
@@ -63,7 +62,7 @@ static arm_rfft_fast_instance_f32 *fft_fir_get_rfft(uint16_t fft_len) {
     return nullptr;
 }
 
-static void __not_in_flash_func(rfft_packed_mul_store)(
+static void rfft_packed_mul_store(
     float *__restrict dst,
     const float *__restrict x,
     const float *__restrict h,
@@ -82,7 +81,7 @@ static void __not_in_flash_func(rfft_packed_mul_store)(
     }
 }
 
-static void __not_in_flash_func(rfft_packed_mul_accum)(
+static void rfft_packed_mul_accum(
     float *__restrict dst,
     const float *__restrict x,
     const float *__restrict h,
@@ -108,7 +107,7 @@ static void __not_in_flash_func(rfft_packed_mul_accum)(
     }
 }
 
-static void __not_in_flash_func(fft_fir_process_channel)(
+static void fft_fir_process_channel(
     const FFT_FIR_PROFILE *profile,
     const float *input,
     float *output,
@@ -391,7 +390,7 @@ fft_fir_core0_select_profile(uint32_t freq, uint16_t ratio, bool is_high_power) 
     return nullptr;
 }
 
-uint32_t __not_in_flash_func(fft_fir_core0_process_block)(
+uint32_t fft_fir_core0_process_block(
     const FFT_FIR_PROFILE *profile,
     const float *in_L,
     const float *in_R,
@@ -401,7 +400,7 @@ uint32_t __not_in_flash_func(fft_fir_core0_process_block)(
     return fft_fir_core0_process_block_stage(profile, in_L, in_R, out_L, out_R, UINT8_C(0));
 }
 
-uint32_t __not_in_flash_func(fft_fir_core0_process_block_stage)(
+uint32_t fft_fir_core0_process_block_stage(
     const FFT_FIR_PROFILE *profile,
     const float *in_L,
     const float *in_R,

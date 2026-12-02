@@ -12,7 +12,6 @@
 #include <stdint.h>
 
 #include <arm_math.h>
-#include <pico.h>
 
 #include "upsampling.h"
 
@@ -83,12 +82,8 @@ void upsampling_bq_clear_state(void) {
 }
 
 // NOSでサンプル数を2倍にしてからBiQuad-IIRフィルタを適用する(入力と出力は同一バッファ可)
-static uint32_t __not_in_flash_func(fast_BQ_filter_2x_3)(
-    uint32_t length,
-    float *p_in,
-    float *p_out,
-    arm_biquad_casd_df1_inst_f32 *S
-) {
+static uint32_t
+fast_BQ_filter_2x_3(uint32_t length, float *p_in, float *p_out, arm_biquad_casd_df1_inst_f32 *S) {
     if (length == UINT32_C(0)) {
         return UINT32_C(0);
     }
@@ -107,12 +102,8 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_2x_3)(
 }
 
 // NOSでサンプル数を4倍にしてからBiQuad-IIRフィルタを適用する(入力と出力は同一バッファ可)
-static uint32_t __not_in_flash_func(fast_BQ_filter_4x_0)(
-    uint32_t length,
-    float *p_in,
-    float *p_out,
-    arm_biquad_casd_df1_inst_f32 *S
-) {
+static uint32_t
+fast_BQ_filter_4x_0(uint32_t length, float *p_in, float *p_out, arm_biquad_casd_df1_inst_f32 *S) {
     if (length == UINT32_C(0)) {
         return UINT32_C(0);
     }
@@ -132,25 +123,13 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_4x_0)(
     return length << UINT32_C(2);
 }
 
-uint32_t __not_in_flash_func(upsampling_bq_2x)(
-    float *in_L,
-    float *in_R,
-    float *out_L,
-    float *out_R,
-    uint32_t length
-) {
+uint32_t upsampling_bq_2x(float *in_L, float *in_R, float *out_L, float *out_R, uint32_t length) {
     uint32_t len_L = fast_BQ_filter_2x_3(length, in_L, out_L, &biquad_filter3L);
     fast_BQ_filter_2x_3(length, in_R, out_R, &biquad_filter3R);
     return len_L;
 }
 
-uint32_t __not_in_flash_func(upsampling_bq_4x)(
-    float *in_L,
-    float *in_R,
-    float *out_L,
-    float *out_R,
-    uint32_t length
-) {
+uint32_t upsampling_bq_4x(float *in_L, float *in_R, float *out_L, float *out_R, uint32_t length) {
     uint32_t len_L = fast_BQ_filter_4x_0(length, in_L, out_L, &biquad_filter4L);
     fast_BQ_filter_4x_0(length, in_R, out_R, &biquad_filter4R);
     return len_L;

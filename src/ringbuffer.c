@@ -12,16 +12,15 @@
 #include <string.h>
 
 #include <hardware/sync.h>
-#include <pico.h>
 
-int32_t __not_in_flash_func(get_size_using)(const RINGBUFFER *ringbuffer) {
+int32_t get_size_using(const RINGBUFFER *ringbuffer) {
     // read_countを先に読むので、write_countを追い越していることはない
     uint32_t read_count = atomic_load_explicit(&ringbuffer->read_count, memory_order_acquire);
     uint32_t write_count = atomic_load_explicit(&ringbuffer->write_count, memory_order_acquire);
     return (int32_t)(write_count - read_count);
 }
 
-int32_t __not_in_flash_func(get_size_remain)(const RINGBUFFER *ringbuffer) {
+int32_t get_size_remain(const RINGBUFFER *ringbuffer) {
     return (int32_t)ringbuffer->size_buffer - get_size_using(ringbuffer);
 }
 
@@ -30,12 +29,7 @@ void clear_ringbuffer(RINGBUFFER *ringbuffer) {
     atomic_store_explicit(&ringbuffer->read_count, write_count, memory_order_release);
 }
 
-bool __not_in_flash_func(ringbuf_read_array)(
-    float *output_L,
-    float *output_R,
-    uint32_t size,
-    RINGBUFFER *ringbuffer
-) {
+bool ringbuf_read_array(float *output_L, float *output_R, uint32_t size, RINGBUFFER *ringbuffer) {
     uint32_t read_count = atomic_load_explicit(&ringbuffer->read_count, memory_order_relaxed);
     uint32_t write_count = atomic_load_explicit(&ringbuffer->write_count, memory_order_acquire);
     if (write_count - read_count < size) {
@@ -59,7 +53,7 @@ bool __not_in_flash_func(ringbuf_read_array)(
     return true;
 }
 
-bool __not_in_flash_func(ringbuf_write_array)(
+bool ringbuf_write_array(
     const float *input_L,
     const float *input_R,
     uint32_t size,

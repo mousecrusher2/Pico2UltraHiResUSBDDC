@@ -122,7 +122,7 @@ static void set_block_len(void) {
 // 1ブロックをアップサンプリングしてDMAに渡す
 // 入力がin_lenしかないときと、アップサンプリングの出力が足りないときは、残りを無音にする
 // 空いているブロックか入力がないときは、何もせずにfalseを返す
-static bool __not_in_flash_func(submit_block)(uint32_t in_len) {
+static bool submit_block(uint32_t in_len) {
     uint32_t *block = i2s_dma_get_free_block();
     if (block == nullptr) {
         return false;
@@ -176,7 +176,7 @@ static void start_output(void) {
 }
 
 // 溜まっているデータを、1ブロックに足りなくてもDMAに渡す データがないときはfalseを返す
-static bool __not_in_flash_func(submit_remaining)(void) {
+static bool submit_remaining(void) {
     int32_t length = get_size_using(&buffer_upsr_data_0);
     if (length <= INT32_C(0)) {
         return false;
@@ -184,8 +184,7 @@ static bool __not_in_flash_func(submit_remaining)(void) {
     return submit_block((uint32_t)length < block_in_len ? (uint32_t)length : block_in_len);
 }
 
-// フラッシュにある呼び出し元に展開されないようにする
-bool __no_inline_not_in_flash_func(transmit_to_dac_task)(void) {
+bool transmit_to_dac_task(void) {
     if (!atomic_load_explicit(&enable_output, memory_order_relaxed)) {
         // バッファに規定量以上のデータが溜まってから出力開始
         if (get_size_using(&buffer_upsr_data_0) <= SIZE_BUFFER_FB_THRESHOLD) {

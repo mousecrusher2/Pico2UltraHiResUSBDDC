@@ -13,7 +13,6 @@
 #include <stdint.h>
 
 #include <arm_math.h>
-#include <pico.h>
 
 #include "common.h"
 #include "fft_fir_coef.h"
@@ -33,7 +32,7 @@ static uint32_t buffer_length_limiter(uint32_t freq, uint32_t length) {
     return output;
 }
 
-static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
+static uint32_t usb_ep_data_acquire(
     uint32_t freq,
     uint32_t bit_depth,
     const uint16_t *ep,
