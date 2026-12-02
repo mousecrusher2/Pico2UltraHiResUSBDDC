@@ -32,7 +32,6 @@ static constexpr uint32_t SIZE_FIR_FILTER_384K = UINT32_C(256);
 static constexpr uint32_t SIZE_FIR_FILTER_1 = UINT32_C(48);
 static constexpr uint32_t SIZE_FIR_FILTER_2 = UINT32_C(56);
 
-// 双二次フィルタの係数と遅延を定義する
 typedef struct {
     float a0, a1, a2;
     float b1, b2;
@@ -50,7 +49,6 @@ typedef struct {
     BQ_DELAY delay4[SIZE_BQ_DELAY_4];
 } DELAY_DATA;
 
-// フィルタ係数
 extern const float coef_bq_filter_2x_0[SIZE_BQ_FILTER_0][NUM_OF_BQ_SUB_PARAMS];
 extern const float coef_bq_filter_2x_1[SIZE_BQ_FILTER_1][NUM_OF_BQ_SUB_PARAMS];
 extern const float coef_bq_filter_2x_2[SIZE_BQ_FILTER_2][NUM_OF_BQ_SUB_PARAMS];

@@ -41,4 +41,4 @@ bool ringbuf_write_array(
     RINGBUFFER *ringbuffer
 );
 
-#endif
+#endif /* RINGBUFFER_H_ */

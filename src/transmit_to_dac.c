@@ -64,7 +64,6 @@ void init_i2s_interface(void) {
         gpio_set_drive_strength(I2S_SIDESET_BASE + UINT32_C(1), GPIO_DRIVE_STRENGTH_12MA);
     }
 
-    // PIO I2Sの初期化
     if (I2S_SIDESET_CHANGE) {
         I2S_32bit_inv_program_init(
             pio,
@@ -90,7 +89,6 @@ void init_i2s_interface(void) {
     i2s_dma_init(pio, sm);
 }
 
-// アップサンプリングに使用するメモリを静的確保
 static float from_core0_Lch[SIZE_BLOCK_IN];
 static float from_core0_Rch[SIZE_BLOCK_IN];
 static float upsr_core1_Lch[SIZE_BLOCK_OUT];

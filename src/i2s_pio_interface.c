@@ -15,11 +15,9 @@
 #include "common.h"
 #include "i2s.pio.h"
 
-// PIO
-
-// I2S_16bit_program → 16bitI2S（主にTDA1543等のNOS用）
-// I2S_32bit_program → 32bitI2S（通常の32bitI2Sフォーマット）
-// I2S_32bit_inv_program → 32bitI2S（32bitI2SのBCLKとLRCKのGPIOを反転したもの）
+// I2S_16bit_program: 16bit I2S(主にTDA1543等のNOS用)
+// I2S_32bit_program: 32bit I2S(通常)
+// I2S_32bit_inv_program: 32bit I2S(BCLKとLRCKのGPIOを反転)
 void I2S_16bit_program_init(
     PIO pio,
     uint32_t sm,
@@ -38,10 +36,8 @@ void I2S_16bit_program_init(
 
     pio_sm_set_consecutive_pindirs(pio, sm, data_pin, UINT32_C(1), true);
     pio_sm_set_consecutive_pindirs(pio, sm, sideset_base, UINT32_C(2), true);
-    sm_config_set_fifo_join(
-        &sm_config,
-        PIO_FIFO_JOIN_TX
-    ); // RX FIFOを無効にして2倍のTX FIFOを使用する
+    // RX FIFOを無効にして2倍のTX FIFOを使用する
+    sm_config_set_fifo_join(&sm_config, PIO_FIFO_JOIN_TX);
 
     sm_config_set_out_pins(&sm_config, data_pin, UINT32_C(1));
     sm_config_set_sideset_pins(&sm_config, sideset_base);
@@ -75,10 +71,8 @@ void I2S_32bit_program_init(
 
     pio_sm_set_consecutive_pindirs(pio, sm, data_pin, UINT32_C(1), true);
     pio_sm_set_consecutive_pindirs(pio, sm, sideset_base, UINT32_C(2), true);
-    sm_config_set_fifo_join(
-        &sm_config,
-        PIO_FIFO_JOIN_TX
-    ); // RX FIFOを無効にして2倍のTX FIFOを使用する
+    // RX FIFOを無効にして2倍のTX FIFOを使用する
+    sm_config_set_fifo_join(&sm_config, PIO_FIFO_JOIN_TX);
 
     sm_config_set_out_pins(&sm_config, data_pin, UINT32_C(1));
     sm_config_set_sideset_pins(&sm_config, sideset_base);
@@ -112,10 +106,8 @@ void I2S_32bit_inv_program_init(
 
     pio_sm_set_consecutive_pindirs(pio, sm, data_pin, UINT32_C(1), true);
     pio_sm_set_consecutive_pindirs(pio, sm, sideset_base, UINT32_C(2), true);
-    sm_config_set_fifo_join(
-        &sm_config,
-        PIO_FIFO_JOIN_TX
-    ); // RX FIFOを無効にして2倍のTX FIFOを使用する
+    // RX FIFOを無効にして2倍のTX FIFOを使用する
+    sm_config_set_fifo_join(&sm_config, PIO_FIFO_JOIN_TX);
 
     sm_config_set_out_pins(&sm_config, data_pin, UINT32_C(1));
     sm_config_set_sideset_pins(&sm_config, sideset_base);

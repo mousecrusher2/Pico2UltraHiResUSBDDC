@@ -17,4 +17,4 @@ upsampling_bq_2x(float *in_L, float *in_R, float *out_L, float *out_R, uint32_t 
 [[nodiscard]] uint32_t
 upsampling_bq_4x(float *in_L, float *in_R, float *out_L, float *out_R, uint32_t length);
 
-#endif
+#endif /* UPSAMPLING_BQ_H_ */

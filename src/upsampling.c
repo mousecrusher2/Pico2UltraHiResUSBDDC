@@ -19,7 +19,7 @@
 #include "ringbuffer.h"
 #include "upsampling_bq.h"
 
-// 2x Half-band FIR (time domain)
+// 2倍ハーフバンドFIR(時間領域)
 static float hb_state_L_44[FFT_FIR_HALF_BAND_EVEN_TAPS_44];
 static float hb_state_R_44[FFT_FIR_HALF_BAND_EVEN_TAPS_44];
 static float hb_state_L_48[FFT_FIR_HALF_BAND_EVEN_TAPS_48];
@@ -64,11 +64,6 @@ static void __not_in_flash_func(halfband_interp2)(
     }
 }
 
-// ARM FIR構造体
-
-// ARM FIR 状態保存バッファ
-
-// アップサンプリングフィルタの初期化処理
 void init_upsampling_filter(void) {
     upsampling_bq_init();
     clear_bq_filter_delay();
@@ -93,7 +88,7 @@ static void clear_core1_polyphase_state(void) {
     core1_poly_profile_active = nullptr;
 }
 
-// BiQuad-IIRフィルタの遅延バッファをクリアする
+// すべてのアップサンプリングフィルタの状態をクリアする
 void clear_bq_filter_delay(void) {
     upsampling_bq_clear_state();
     for (uint16_t i = UINT16_C(0); i < FFT_FIR_HALF_BAND_EVEN_TAPS_44; i++) {
@@ -179,7 +174,6 @@ uint32_t upsampling_core1_get_block_len(void) {
     return profile->input_len;
 }
 
-// アップサンプリングに使用するメモリを静的確保
 static float buffer_copy_from_ep_left_ch[FFT_FIR_MAX_INPUT];
 static float buffer_copy_from_ep_right_ch[FFT_FIR_MAX_INPUT];
 static float fft_stage1_L[FFT_FIR_MAX_OUTPUT];

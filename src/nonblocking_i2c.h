@@ -57,4 +57,4 @@ void i2c_ringbuf_set_data(
 );
 void i2c_dma_stop_and_clear(void);
 
-#endif
+#endif /* NONBLOCKING_I2C_H_ */

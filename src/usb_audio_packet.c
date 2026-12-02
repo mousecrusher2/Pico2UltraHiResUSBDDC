@@ -20,7 +20,6 @@
 #include "fft_fir_core0.h"
 #include "ringbuffer.h"
 
-// バッファ長制限 バッファオーバーラン防止処理
 static uint32_t buffer_length_limiter(uint32_t freq, uint32_t length) {
     int32_t limit_length = get_size_remain(&buffer_upsr_data_0) / get_ratio_upsampling_core0(freq);
 
@@ -34,7 +33,6 @@ static uint32_t buffer_length_limiter(uint32_t freq, uint32_t length) {
     return output;
 }
 
-// USB EPバッファ取得処理
 static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
     uint32_t freq,
     uint32_t bit_depth,
@@ -49,7 +47,7 @@ static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
 
     switch (bit_depth) {
         case UINT32_C(32):
-            length = in_length / UINT32_C(4); // (4byte(32bit) /ch)
+            length = in_length / UINT32_C(4); // 32bit*2ch = uint16_t 4個
             length = buffer_length_limiter(freq, length);
             sample_num = length;
             while (sample_num--) {
@@ -65,7 +63,7 @@ static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
             break;
 
         case UINT32_C(24):
-            length = in_length / UINT32_C(3); // (3byte(24bit) /ch)
+            length = in_length / UINT32_C(3); // 24bit*2ch = uint16_t 3個
             length = buffer_length_limiter(freq, length);
             sample_num = length;
             while (sample_num--) {
@@ -83,7 +81,7 @@ static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
 
         case UINT32_C(16):
         default:
-            length = in_length / UINT32_C(2); // (2byte(16bit) /ch)
+            length = in_length / UINT32_C(2); // 16bit*2ch = uint16_t 2個
             length = buffer_length_limiter(freq, length);
             sample_num = length;
             while (sample_num--) {
@@ -99,9 +97,8 @@ static uint32_t __not_in_flash_func(usb_ep_data_acquire)(
     return length;
 }
 
-// UAC Audio Packet受信時のデータ処理
 void process_usb_audio_packet(const uint16_t *data, uint32_t byte_length) {
-    // ※uint8データ長をint16データ長(1/2)に変換
+    // バイト長をuint16_tの要素数に変換
     uint32_t length = byte_length >> UINT32_C(1);
 
     static float ep_Lch[SIZE_EP_BUFFER];
@@ -112,12 +109,10 @@ void process_usb_audio_packet(const uint16_t *data, uint32_t byte_length) {
     static bool last_power = false;
     static float fft_gain_ratio = 1.0F;
 
-    // usb epデータコピー
     uint32_t freq = atomic_load_explicit(&audio_state.freq, memory_order_relaxed);
     uint32_t bit_depth = atomic_load_explicit(&audio_state.bit_depth, memory_order_relaxed);
     length = usb_ep_data_acquire(freq, bit_depth, data, length, ep_Lch, ep_Rch);
 
-    // この処理が来ているかどうかを確認するための変数
     atomic_fetch_add_explicit(&now_playing, UINT32_C(1), memory_order_relaxed);
 
     bool power_mode = get_is_high_power_mode();

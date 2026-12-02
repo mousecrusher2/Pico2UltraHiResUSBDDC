@@ -16,23 +16,19 @@
 
 #include "upsampling.h"
 
-// 双二次フィルタ構造体
 static arm_biquad_casd_df1_inst_f32 biquad_filter3L;
 static arm_biquad_casd_df1_inst_f32 biquad_filter3R;
 static arm_biquad_casd_df1_inst_f32 biquad_filter4L;
 static arm_biquad_casd_df1_inst_f32 biquad_filter4R;
 
-// 双二次フィルタ状態バッファ
 static float biquad3L_state[SIZE_BQ_FILTER_3 * UINT32_C(4)];
 static float biquad3R_state[SIZE_BQ_FILTER_3 * UINT32_C(4)];
 static float biquad4L_state[SIZE_BQ_FILTER_4 * UINT32_C(4)];
 static float biquad4R_state[SIZE_BQ_FILTER_4 * UINT32_C(4)];
 
-// 双二次フィルタ係数
 static float biquad3_coeffs[SIZE_BQ_FILTER_3 * UINT32_C(5)];
 static float biquad4_coeffs[SIZE_BQ_FILTER_4 * UINT32_C(5)];
 
-// BiQuad-IIRフィルタの係数を初期化する
 void upsampling_bq_init(void) {
     for (uint16_t i = UINT16_C(0); i < SIZE_BQ_FILTER_3; i++) {
         biquad3_coeffs[i * UINT16_C(5) + UINT16_C(0)] = coef_bq_filter_2x_3[i][0];
@@ -75,7 +71,6 @@ void upsampling_bq_init(void) {
     );
 }
 
-// BiQuad-IIRフィルタの遅延バッファをクリアする
 void upsampling_bq_clear_state(void) {
     for (uint16_t i = UINT16_C(0); i < SIZE_BQ_DELAY_3 * UINT32_C(4); i++) {
         biquad3L_state[i] = 0.0F;
@@ -87,7 +82,7 @@ void upsampling_bq_clear_state(void) {
     }
 }
 
-// upsampling biquad IIR filter NOS統合版 (RAM上で実行する)
+// NOSでサンプル数を2倍にしてからBiQuad-IIRフィルタを適用する(入力と出力は同一バッファ可)
 static uint32_t __not_in_flash_func(fast_BQ_filter_2x_3)(
     uint32_t length,
     float *p_in,
@@ -101,19 +96,17 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_2x_3)(
     uint32_t length_buffer = length;
     float *p_NOS_buffer = p_out;
 
-    // サンプル数を2倍にする NOS方式 フィルタは入力と出力が同じバッファでもよい
     while (length_buffer--) {
         *(p_NOS_buffer++) = *p_in;
         *(p_NOS_buffer++) = *(p_in++);
     }
 
-    // BiQuad-IIRフィルタを実行する
     arm_biquad_cascade_df1_f32(S, p_out, p_out, length << UINT32_C(1));
 
     return length << UINT32_C(1);
 }
 
-// upsampling biquad IIR filter NOS統合版 (RAM上で実行する)
+// NOSでサンプル数を4倍にしてからBiQuad-IIRフィルタを適用する(入力と出力は同一バッファ可)
 static uint32_t __not_in_flash_func(fast_BQ_filter_4x_0)(
     uint32_t length,
     float *p_in,
@@ -127,7 +120,6 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_4x_0)(
     uint32_t length_buffer = length;
     float *p_NOS_buffer = p_out;
 
-    // サンプル数を4倍にする NOS方式 フィルタは入力と出力が同じバッファでもよい
     while (length_buffer--) {
         *(p_NOS_buffer++) = *p_in;
         *(p_NOS_buffer++) = *p_in;
@@ -135,7 +127,6 @@ static uint32_t __not_in_flash_func(fast_BQ_filter_4x_0)(
         *(p_NOS_buffer++) = *(p_in++);
     }
 
-    // BiQuad-IIRフィルタを実行する
     arm_biquad_cascade_df1_f32(S, p_out, p_out, length << UINT32_C(2));
 
     return length << UINT32_C(2);

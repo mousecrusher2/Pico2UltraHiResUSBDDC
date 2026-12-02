@@ -46,4 +46,4 @@ void uint8_to_single_gpio(uint8_t gpio, uint8_t in_value);
 void uint16_to_gpio(uint16_t in_value);
 void uint8_to_gpio(uint8_t in_value);
 
-#endif
+#endif /* DEBUG_WITH_GPIO_H_ */

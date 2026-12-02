@@ -21,12 +21,8 @@
 #include "ringbuffer.h"
 #include "usb_audio_packet.h"
 
-// todo make descriptor strings should probably belong to the configs
 static const char *const descriptor_strings[] = {MFG_NAME, DEVICE_NAME, WEBSITE_ADDR};
 
-// todo fix these
-// VENDOR_ID
-// PRODUCT_ID
 static constexpr uint16_t VENDOR_ID = UINT16_C(0x2E8A);
 static constexpr uint16_t PRODUCT_ID = UINT16_C(0xFEDD);
 
@@ -40,9 +36,10 @@ static constexpr uint8_t AUDIO_IN_ENDPOINT = UINT8_C(0x82);
 static constexpr uint8_t AC_INTERFACE = UINT8_C(0);
 static constexpr uint8_t AS_INTERFACE = UINT8_C(1);
 
-static constexpr uint16_t AUDIO_MAX_SAMPLE_NUM = UINT16_C(96) + UINT16_C(1); // (96kHz/1kHz +2)
-static constexpr uint16_t AUDIO_MAX_PACKET_SIZE =
-    UINT16_C(2) * UINT16_C(3) * AUDIO_MAX_SAMPLE_NUM; // 2ch * 3byte/ch * (freq[kHz / 1[kHz] + 1)
+// 96kHz/1ms + フィードバック分の余裕1サンプル
+static constexpr uint16_t AUDIO_MAX_SAMPLE_NUM = UINT16_C(96) + UINT16_C(1);
+// 2ch * 最大3byte/ch * 1msあたりの最大サンプル数
+static constexpr uint16_t AUDIO_MAX_PACKET_SIZE = UINT16_C(2) * UINT16_C(3) * AUDIO_MAX_SAMPLE_NUM;
 static constexpr uint16_t AUDIO_SYNC_PACKET_SIZE = UINT16_C(3);
 
 static constexpr uint8_t FEATURE_MUTE_CONTROL = UINT8_C(1);
@@ -58,7 +55,6 @@ struct __packed audio_endpoint_descriptor {
 };
 static_assert(sizeof(struct audio_endpoint_descriptor) == 9, "unexpected padding");
 
-// USB descriptor for HiRes Audio
 struct __packed audio_device_config {
     tusb_desc_configuration_t descriptor;
     tusb_desc_interface_t ac_interface;
@@ -75,7 +71,7 @@ struct __packed audio_device_config {
         USB_Audio_StdDescriptor_Interface_AS_t streaming;
         struct __packed {
             USB_Audio_StdDescriptor_Format_t core;
-            USB_Audio_SampleFreq_t freqs[4]; // 44.1/48/88.2/96kHz対応のため配列数を2->4に増やす
+            USB_Audio_SampleFreq_t freqs[4];
         } format;
     } as_audio;
     struct __packed {
@@ -84,13 +80,13 @@ struct __packed audio_device_config {
     } ep1;
     struct audio_endpoint_descriptor ep2;
 
-    // Alternate2 : 24bit再生用の定義
+    // Alternate2: 24bit再生用
     tusb_desc_interface_t as_op_interface_2;
     struct __packed {
         USB_Audio_StdDescriptor_Interface_AS_t streaming;
         struct __packed {
             USB_Audio_StdDescriptor_Format_t core;
-            USB_Audio_SampleFreq_t freqs[4]; // <- 44.1/48/88.2/96kHz対応のため配列数を4とする
+            USB_Audio_SampleFreq_t freqs[4];
         } format;
     } as_audio_2;
     struct __packed {
@@ -285,8 +281,8 @@ alignas(4) static const struct audio_device_config audio_device_config =
                     .bDescriptorSubtype = AUDIO_DSUBTYPE_CSInterface_FormatType,
                     .bFormatType = UINT8_C(1),
                     .bNrChannels = UINT8_C(2),
-                    .bSubFrameSize = UINT8_C(3), // 24bit = 3byte
-                    .bBitResolution = UINT8_C(24), // 24bit
+                    .bSubFrameSize = UINT8_C(3),
+                    .bBitResolution = UINT8_C(24),
                     .bSampleFrequencyType = count_of(audio_device_config.as_audio_2.format.freqs),
                 },
                 .freqs = {AUDIO_SAMPLE_FREQ(UINT32_C(44'100)), AUDIO_SAMPLE_FREQ(UINT32_C(48'000)), AUDIO_SAMPLE_FREQ(UINT32_C(88'200)), AUDIO_SAMPLE_FREQ(UINT32_C(96'000))},
@@ -568,7 +564,7 @@ static void apply_set_current(const tusb_control_request_t *request) {
             case FEATURE_MUTE_CONTROL: {
                 audio_state.mute = control_data[0];
                 if (audio_state.mute) {
-                    volume_control(); // ミュート状態にするために音量制御関数を呼び出す
+                    volume_control();
                 }
                 break;
             }
