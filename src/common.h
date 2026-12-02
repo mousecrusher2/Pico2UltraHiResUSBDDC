@@ -38,7 +38,11 @@ static constexpr bool I2S_SIDESET_CHANGE = false;
 static constexpr uint32_t I2S_DATA_PIN = UINT32_C(26);
 static constexpr uint32_t I2S_SIDESET_BASE = UINT32_C(27);
 
-// クリップを防ぐためのゲイン(フィルタに合わせて調整する)
+// 補間で生じるサンプル間のピークに対する余裕(0.88で約1.1dB)
+// クリップしうる設計で、入力が0dBFS近くでサンプル間のピークがこれを超えると、出力のint32への変換で飽和する
+// 入力のfs/4のサイン波を45°の位相でサンプルした信号は約+3dBで、これまで防ぐには0.70(約3.1dB)程度にする
+// 理論上の最悪(位相ごとの係数の絶対値の和)は44.1kHz入力で約+9.4dB
+// ENABLE_ESS_DAC_VOLUMEがtrueのときは音量をDACでかけるので、音量を下げても飽和は防げない
 static constexpr float DEFAULT_GAIN_RATIO = 0.88F;
 
 static constexpr bool USE_ESS_DAC = false;
