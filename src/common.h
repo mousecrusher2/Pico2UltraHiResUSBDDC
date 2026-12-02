@@ -23,29 +23,23 @@ typedef enum : uint8_t {
 
 // User Configurable ------------------------------------------------------------------
 
-// Test mode
 static constexpr bool TEST_MODE = true;
 static constexpr uint32_t TEST_PIN1 = UINT32_C(1);
 static constexpr uint32_t TEST_PIN2 = UINT32_C(2);
 
-// String Desc.
 static constexpr char MFG_NAME[] = "ArqAlice";
 static constexpr char DEVICE_NAME[] = "Pico2 UltraHiRes USB-DDC";
 static constexpr char WEBSITE_ADDR[] = "y.tomi0131@gmail.com:";
 
-// Faster I2S slew rate
 static constexpr bool I2S_SLEWRATE_FAST_ENABLE = true;
 
-// Enhancement I2S signal output current
 static constexpr bool I2S_STRENGTH_REINFORCE_ENABLE = true;
 
-// Power Mode Switch Pin
 // The Hi-Power Mode, Core0 uses 384KHz FIR Filter
 static constexpr uint32_t POWER_MODE_SWITCH_PIN = UINT32_C(0);
 static constexpr bool ALWAYS_HIGH_POWER = true;
 static constexpr bool ALWAYS_LOW_POWER = false;
 
-// I2C
 #define I2C_PORT (i2c1)
 static constexpr uint32_t I2C_SDA = UINT32_C(6);
 static constexpr uint32_t I2C_SCL = UINT32_C(7);
@@ -65,7 +59,6 @@ static constexpr uint16_t CORE1_UP_RATIO_LP = UINT16_C(1);
 static constexpr float DEFAULT_GAIN_RATIO =
     0.88F; // Adjust this according to your filter to avoid clipping.
 
-// ESS DAC Specific
 static constexpr bool USE_ESS_DAC = false;
 static constexpr ESS_DAC_KIND KIND_ESS_DAC = ESS_DAC_NONE;
 static constexpr uint32_t I2C_ESS_DAC_ADDR = ADDR0_NONE;
@@ -81,22 +74,18 @@ static constexpr bool LR_SWAP = false;
 static constexpr uint32_t TIME_ES9038Q2M_DEPOP_USEC = UINT32_C(40'000);
 static constexpr uint32_t DAC_ENABLE_PIN = UINT32_C(5);
 
-// Other Function
 static constexpr bool USE_EXT_POWER_ENABLE = false;
 static constexpr uint32_t EXT_POWER_ENABLE_PIN = UINT32_C(3);
 static constexpr uint64_t BOOT_WAIT_TIME_US = UINT64_C(50'000);
 
 // User Configurable end ------------------------------------------------------------
 
-// システムクロック
 static constexpr uint32_t SYS_CLOCK_KHZ_44K = UINT32_C(336'000);
 static constexpr uint32_t SYS_CLOCK_KHZ_48K = UINT32_C(336'000);
 static constexpr uint32_t SYS_CLOCK_KHZ_LP_44K = UINT32_C(208'000);
 static constexpr uint32_t SYS_CLOCK_KHZ_LP_48K = UINT32_C(208'000);
 // 208M8/48k/64 = 67.968->68, 208M8/44k1/64 = 73.979->74
 
-// Core Voltage
-// #define V_CORE_HI VREG_VOLTAGE_1_50
 #define V_CORE_HI VREG_VOLTAGE_1_25
 #define V_CORE_LO VREG_VOLTAGE_1_05
 
