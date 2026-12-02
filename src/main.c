@@ -94,7 +94,7 @@ static void pause_core1_and_clear_audio(void) {
     // 読み出し側のCore1が止まっているので、Core0からクリアできる
     core1_pause();
     clear_ringbuffer(&buffer_upsr_data_0);
-    clear_bq_filter_delay();
+    clear_upsampling_state();
 }
 
 // 周波数とパワーモードを変更する
@@ -202,8 +202,6 @@ int main(void) {
         ess_dac_initialize();
         sleep_ms(UINT32_C(10));
     }
-
-    init_upsampling_filter();
 
     add_repeating_timer_us(-TIMER0_US, core0_timer_callback, nullptr, &timer0);
 

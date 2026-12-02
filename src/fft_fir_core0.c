@@ -14,28 +14,34 @@
 
 #include "fft_fir_coef.h"
 
-static constexpr uint32_t FFT_FIR_PACKED_LEN = FFT_FIR_MAX_PACKED_LEN;
-static constexpr uint32_t FFT_FIR_TIME_LEN = FFT_FIR_MAX_FFT_LEN;
-static constexpr uint32_t FFT_FIR_STAGE_MAX = UINT32_C(2);
 static constexpr uint32_t FFT_FIR_RFFT_CACHE_SLOTS = UINT32_C(4);
 
-static float fft_time[FFT_FIR_TIME_LEN];
-static float fft_freq[FFT_FIR_PACKED_LEN];
+static_assert(FFT_FIR_MAX_FFT_LEN >= FFT_FIR_MAX_INPUT * UINT32_C(2), "head FFT does not fit");
+static_assert(FFT_FIR_MAX_FFT_LEN >= FFT_FIR_TAIL_FFT_LEN, "tail FFT does not fit");
+
+static float fft_time[FFT_FIR_MAX_FFT_LEN];
+static float fft_freq[FFT_FIR_MAX_FFT_LEN];
+// 入力ブロックのFFT 位相ごとにfft_freqを上書きするので、別に残しておく
+static float input_freq[FFT_FIR_MAX_INPUT * UINT32_C(2)];
+
 typedef struct {
-    uint32_t head_hist_index;
-    uint32_t tail_hist_index;
-    uint32_t tail_out_index;
-    uint32_t tail_in_fill;
-    float head_x_hist[FFT_FIR_MAX_HEAD_PARTS][FFT_FIR_HEAD_FFT_LEN];
-    float tail_x_hist[FFT_FIR_MAX_TAIL_PARTS][FFT_FIR_TAIL_FFT_LEN];
-    float head_overlap[FFT_FIR_MAX_UP_RATIO][FFT_FIR_HEAD_BLOCK_LEN];
-    float tail_overlap[FFT_FIR_MAX_UP_RATIO][FFT_FIR_TAIL_BLOCK_LEN];
-    float tail_out[FFT_FIR_MAX_UP_RATIO][FFT_FIR_TAIL_BLOCK_LEN];
+    // head: 位相ごとの、次のブロックに足す後半
+    float head_overlap[FFT_FIR_MAX_UP_RATIO][FFT_FIR_MAX_INPUT];
+    // tail: tail_block_len個たまるまでの入力
     float tail_in[FFT_FIR_TAIL_BLOCK_LEN];
+    uint32_t tail_in_fill;
+    // tail: 直近tail_parts個の、tail_block_len個ずつの入力のFFT(リングバッファ)
+    float tail_x_hist[FFT_FIR_MAX_TAIL_PARTS][FFT_FIR_TAIL_FFT_LEN];
+    uint32_t tail_hist_index;
+    // tail: 位相ごとの、次のブロックに足す後半
+    float tail_overlap[FFT_FIR_MAX_UP_RATIO][FFT_FIR_TAIL_BLOCK_LEN];
+    // tail: 位相ごとの結果 headの出力にinput_len個ずつ足していく
+    float tail_out[FFT_FIR_MAX_UP_RATIO][FFT_FIR_TAIL_BLOCK_LEN];
+    uint32_t tail_out_index;
 } FFT_FIR_STATE;
 
-static FFT_FIR_STATE state_L[FFT_FIR_STAGE_MAX];
-static FFT_FIR_STATE state_R[FFT_FIR_STAGE_MAX];
+static FFT_FIR_STATE state_L;
+static FFT_FIR_STATE state_R;
 
 typedef struct {
     uint16_t fft_len;
@@ -107,235 +113,163 @@ static void rfft_packed_mul_accum(
     }
 }
 
-static void fft_fir_process_channel(
+// プロファイルの長さがバッファと処理の前提に合うか
+static bool fft_fir_profile_is_valid(const FFT_FIR_PROFILE *profile) {
+    uint32_t input_len = profile->input_len;
+    uint32_t up_ratio = profile->up_ratio;
+    if (input_len == UINT32_C(0) || input_len > FFT_FIR_MAX_INPUT
+        || profile->head_fft_len != input_len * UINT32_C(2)) {
+        return false;
+    }
+    if (up_ratio == UINT32_C(0) || up_ratio > FFT_FIR_MAX_UP_RATIO) {
+        return false;
+    }
+    if (profile->tail_parts == UINT32_C(0)) {
+        return true;
+    }
+
+    uint32_t tail_block_len = profile->tail_block_len;
+    // tailの結果はtail_block_len - input_len個遅れて足すので、その遅れはinput_len以下にする
+    if (tail_block_len < input_len || tail_block_len > input_len * UINT32_C(2)
+        || (tail_block_len % input_len) != UINT32_C(0)) {
+        return false;
+    }
+    if (tail_block_len > FFT_FIR_TAIL_BLOCK_LEN
+        || profile->tail_fft_len != tail_block_len * UINT32_C(2)) {
+        return false;
+    }
+    return profile->tail_parts <= FFT_FIR_MAX_TAIL_PARTS && profile->h_tail_fft != nullptr;
+}
+
+// 1チャンネルの1ブロックをup_ratio倍にする
+// 位相ごとのタップの先頭input_len個(head)を、FFTによる畳み込み(オーバーラップ加算)で入力にかけ、
+// 出力に位相の順に並べる
+static void fft_fir_process_head(
     const FFT_FIR_PROFILE *profile,
+    arm_rfft_fast_instance_f32 *rfft,
     const float *input,
     float *output,
     FFT_FIR_STATE *state
 ) {
     uint32_t input_len = profile->input_len;
     uint32_t up_ratio = profile->up_ratio;
-    uint32_t head_fft_len = profile->head_fft_len;
-    uint32_t head_block_len = profile->head_block_len;
-    uint32_t head_parts = profile->head_parts;
-    uint32_t tail_fft_len = profile->tail_fft_len;
-    uint32_t tail_block_len = profile->tail_block_len;
-    uint32_t tail_parts = profile->tail_parts;
-    const float *h_head = profile->h_head_fft;
-    const float *h_tail = profile->h_tail_fft;
-
-    arm_rfft_fast_instance_f32 *head_rfft = fft_fir_get_rfft(profile->head_fft_len);
-    arm_rfft_fast_instance_f32 *tail_rfft = nullptr;
-    if (tail_parts > UINT32_C(0)) {
-        tail_rfft = fft_fir_get_rfft(profile->tail_fft_len);
-    }
-    if (head_rfft == nullptr || (tail_parts > UINT32_C(0) && tail_rfft == nullptr)) {
-        return;
-    }
-
-    if (input_len == UINT32_C(0) || input_len != head_block_len) {
-        return;
-    }
-    if (head_fft_len != (head_block_len * UINT32_C(2))) {
-        return;
-    }
-    if (tail_block_len < head_block_len || (tail_block_len % head_block_len) != UINT32_C(0)) {
-        return;
-    }
-    if (tail_parts > UINT32_C(0) && tail_fft_len != (tail_block_len * UINT32_C(2))) {
-        return;
-    }
-    if (head_parts == UINT32_C(0) || head_parts > FFT_FIR_MAX_HEAD_PARTS) {
-        return;
-    }
-    if (tail_parts > FFT_FIR_MAX_TAIL_PARTS) {
-        return;
-    }
-    if (up_ratio == UINT32_C(0) || up_ratio > FFT_FIR_MAX_UP_RATIO) {
-        return;
-    }
-
-    if (head_fft_len > FFT_FIR_MAX_FFT_LEN || tail_fft_len > FFT_FIR_MAX_FFT_LEN) {
-        return;
-    }
+    uint32_t fft_len = profile->head_fft_len;
 
     memcpy(fft_time, input, sizeof(float) * input_len);
-    memset(fft_time + input_len, 0, sizeof(float) * (head_fft_len - input_len));
-
-    arm_rfft_fast_f32(head_rfft, fft_time, fft_freq, UINT8_C(0));
-    memcpy(state->head_x_hist[state->head_hist_index], fft_freq, sizeof(float) * head_fft_len);
+    memset(fft_time + input_len, 0, sizeof(float) * (fft_len - input_len));
+    arm_rfft_fast_f32(rfft, fft_time, input_freq, UINT8_C(0));
 
     for (uint32_t phase = UINT32_C(0); phase < up_ratio; phase++) {
-        const float *h_phase = h_head + (phase * head_parts * head_fft_len);
-        if (head_parts == UINT32_C(1)) {
-            rfft_packed_mul_store(
-                fft_freq,
-                state->head_x_hist[state->head_hist_index],
-                h_phase,
-                head_fft_len
-            );
-        } else if (head_parts == UINT32_C(2)) {
-            const float *x0 = state->head_x_hist[state->head_hist_index];
-            const float *x1 = state->head_x_hist[state->head_hist_index ^ UINT32_C(1)];
-            rfft_packed_mul_store(fft_freq, x0, h_phase, head_fft_len);
-            rfft_packed_mul_accum(fft_freq, x1, h_phase + head_fft_len, fft_time, head_fft_len);
-        } else {
-            uint32_t hist_index = state->head_hist_index;
-            rfft_packed_mul_store(fft_freq, state->head_x_hist[hist_index], h_phase, head_fft_len);
-            if (hist_index == UINT32_C(0)) {
-                hist_index = head_parts - UINT32_C(1);
-            } else {
-                hist_index--;
-            }
-            for (uint32_t part = UINT32_C(1); part < head_parts; part++) {
-                const float *h = h_phase + (part * head_fft_len);
-                rfft_packed_mul_accum(
-                    fft_freq,
-                    state->head_x_hist[hist_index],
-                    h,
-                    fft_time,
-                    head_fft_len
-                );
-                if (hist_index == UINT32_C(0)) {
-                    hist_index = head_parts - UINT32_C(1);
-                } else {
-                    hist_index--;
-                }
-            }
-        }
-
-        arm_rfft_fast_f32(head_rfft, fft_freq, fft_time, UINT8_C(1));
+        rfft_packed_mul_store(
+            fft_freq,
+            input_freq,
+            profile->h_head_fft + (phase * fft_len),
+            fft_len
+        );
+        arm_rfft_fast_f32(rfft, fft_freq, fft_time, UINT8_C(1));
 
         float *overlap = state->head_overlap[phase];
         float *out = output + phase;
         for (uint32_t i = UINT32_C(0); i < input_len; i++, out += up_ratio) {
             *out = fft_time[i] + overlap[i];
         }
-        for (uint32_t i = UINT32_C(0); i < input_len; i++) {
-            overlap[i] = fft_time[i + input_len];
-        }
-    }
-
-    state->head_hist_index++;
-    if (state->head_hist_index >= head_parts) {
-        state->head_hist_index = UINT32_C(0);
-    }
-
-    if (tail_parts > UINT32_C(0)) {
-        memcpy(state->tail_in + state->tail_in_fill, input, sizeof(float) * input_len);
-        state->tail_in_fill += input_len;
-
-        if (state->tail_in_fill >= tail_block_len) {
-            memcpy(fft_time, state->tail_in, sizeof(float) * tail_block_len);
-            memset(fft_time + tail_block_len, 0, sizeof(float) * (tail_fft_len - tail_block_len));
-
-            arm_rfft_fast_f32(tail_rfft, fft_time, fft_freq, UINT8_C(0));
-            memcpy(
-                state->tail_x_hist[state->tail_hist_index],
-                fft_freq,
-                sizeof(float) * tail_fft_len
-            );
-
-            for (uint32_t phase = UINT32_C(0); phase < up_ratio; phase++) {
-                const float *h_phase = h_tail + (phase * tail_parts * tail_fft_len);
-                if (tail_parts == UINT32_C(1)) {
-                    const float *x0 = state->tail_x_hist[state->tail_hist_index];
-                    rfft_packed_mul_store(fft_freq, x0, h_phase, tail_fft_len);
-                } else if (tail_parts == UINT32_C(2)) {
-                    const float *x0 = state->tail_x_hist[state->tail_hist_index];
-                    const float *x1 = state->tail_x_hist[state->tail_hist_index ^ UINT32_C(1)];
-                    rfft_packed_mul_store(fft_freq, x0, h_phase, tail_fft_len);
-                    rfft_packed_mul_accum(
-                        fft_freq,
-                        x1,
-                        h_phase + tail_fft_len,
-                        fft_time,
-                        tail_fft_len
-                    );
-                } else {
-                    uint32_t hist_index = state->tail_hist_index;
-                    rfft_packed_mul_store(
-                        fft_freq,
-                        state->tail_x_hist[hist_index],
-                        h_phase,
-                        tail_fft_len
-                    );
-                    if (hist_index == UINT32_C(0)) {
-                        hist_index = tail_parts - UINT32_C(1);
-                    } else {
-                        hist_index--;
-                    }
-                    for (uint32_t part = UINT32_C(1); part < tail_parts; part++) {
-                        const float *h = h_phase + (part * tail_fft_len);
-                        rfft_packed_mul_accum(
-                            fft_freq,
-                            state->tail_x_hist[hist_index],
-                            h,
-                            fft_time,
-                            tail_fft_len
-                        );
-                        if (hist_index == UINT32_C(0)) {
-                            hist_index = tail_parts - UINT32_C(1);
-                        } else {
-                            hist_index--;
-                        }
-                    }
-                }
-
-                arm_rfft_fast_f32(tail_rfft, fft_freq, fft_time, UINT8_C(1));
-
-                float *overlap = state->tail_overlap[phase];
-                float *tail_out = state->tail_out[phase];
-                arm_add_f32(fft_time, overlap, tail_out, tail_block_len);
-                for (uint32_t i = UINT32_C(0); i < tail_block_len; i++) {
-                    overlap[i] = fft_time[i + tail_block_len];
-                }
-            }
-
-            state->tail_hist_index++;
-            if (state->tail_hist_index >= tail_parts) {
-                state->tail_hist_index = UINT32_C(0);
-            }
-            state->tail_in_fill = UINT32_C(0);
-            state->tail_out_index = UINT32_C(0);
-        }
-
-        uint32_t tail_offset = state->tail_out_index;
-        if (tail_offset + input_len > tail_block_len) {
-            tail_offset = UINT32_C(0);
-            state->tail_out_index = UINT32_C(0);
-        }
-        for (uint32_t phase = UINT32_C(0); phase < up_ratio; phase++) {
-            const float *tail_out = state->tail_out[phase];
-            const float *tail_ptr = tail_out + tail_offset;
-            float *out = output + phase;
-            for (uint32_t i = UINT32_C(0); i < input_len; i++, out += up_ratio) {
-                *out += tail_ptr[i];
-            }
-        }
-        state->tail_out_index += input_len;
-        if (state->tail_out_index >= tail_block_len) {
-            state->tail_out_index = UINT32_C(0);
-        }
+        memcpy(overlap, fft_time + input_len, sizeof(float) * input_len);
     }
 }
 
-void fft_fir_core0_init(void) {
-    fft_fir_core0_reset();
+// 1チャンネルの1ブロックの出力に、残りのタップ(tail)の畳み込みを足す
+// tail_block_len個の入力がたまるたびに、直近tail_parts個の入力ブロックとtailの係数の積の和から
+// 位相ごとの結果を求め、それをheadの出力にinput_len個ずつ足す
+// 結果はtail_block_len - input_len個遅れて足されるので、係数はその分だけ前にずらしてある
+// (make_digitalFilter/make_fft_fir_coef.pyのbuild_head_tail_fft)
+static void fft_fir_process_tail(
+    const FFT_FIR_PROFILE *profile,
+    arm_rfft_fast_instance_f32 *rfft,
+    const float *input,
+    float *output,
+    FFT_FIR_STATE *state
+) {
+    uint32_t input_len = profile->input_len;
+    uint32_t up_ratio = profile->up_ratio;
+    uint32_t block_len = profile->tail_block_len;
+    uint32_t fft_len = profile->tail_fft_len;
+    uint32_t parts = profile->tail_parts;
+
+    // プロファイルが変わっても、バッファの外を読み書きしない
+    if (state->tail_in_fill + input_len > block_len) {
+        state->tail_in_fill = UINT32_C(0);
+    }
+    if (state->tail_out_index + input_len > block_len) {
+        state->tail_out_index = UINT32_C(0);
+    }
+    if (state->tail_hist_index >= parts) {
+        state->tail_hist_index = UINT32_C(0);
+    }
+
+    memcpy(state->tail_in + state->tail_in_fill, input, sizeof(float) * input_len);
+    state->tail_in_fill += input_len;
+
+    if (state->tail_in_fill == block_len) {
+        memcpy(fft_time, state->tail_in, sizeof(float) * block_len);
+        memset(fft_time + block_len, 0, sizeof(float) * (fft_len - block_len));
+        arm_rfft_fast_f32(rfft, fft_time, state->tail_x_hist[state->tail_hist_index], UINT8_C(0));
+
+        for (uint32_t phase = UINT32_C(0); phase < up_ratio; phase++) {
+            const float *h_phase = profile->h_tail_fft + (phase * parts * fft_len);
+            uint32_t hist_index = state->tail_hist_index;
+            rfft_packed_mul_store(fft_freq, state->tail_x_hist[hist_index], h_phase, fft_len);
+            // part個前の入力ブロックに、part番目の係数をかける
+            for (uint32_t part = UINT32_C(1); part < parts; part++) {
+                hist_index =
+                    (hist_index == UINT32_C(0)) ? parts - UINT32_C(1) : hist_index - UINT32_C(1);
+                rfft_packed_mul_accum(
+                    fft_freq,
+                    state->tail_x_hist[hist_index],
+                    h_phase + (part * fft_len),
+                    fft_time,
+                    fft_len
+                );
+            }
+            arm_rfft_fast_f32(rfft, fft_freq, fft_time, UINT8_C(1));
+
+            float *overlap = state->tail_overlap[phase];
+            arm_add_f32(fft_time, overlap, state->tail_out[phase], block_len);
+            memcpy(overlap, fft_time + block_len, sizeof(float) * block_len);
+        }
+
+        state->tail_hist_index++;
+        if (state->tail_hist_index >= parts) {
+            state->tail_hist_index = UINT32_C(0);
+        }
+        state->tail_in_fill = UINT32_C(0);
+        state->tail_out_index = UINT32_C(0);
+    }
+
+    for (uint32_t phase = UINT32_C(0); phase < up_ratio; phase++) {
+        const float *tail_out = state->tail_out[phase] + state->tail_out_index;
+        float *out = output + phase;
+        for (uint32_t i = UINT32_C(0); i < input_len; i++, out += up_ratio) {
+            *out += tail_out[i];
+        }
+    }
+    state->tail_out_index += input_len;
+    if (state->tail_out_index >= block_len) {
+        state->tail_out_index = UINT32_C(0);
+    }
 }
 
 void fft_fir_core0_reset(void) {
-    memset(state_L, 0, sizeof(state_L));
-    memset(state_R, 0, sizeof(state_R));
+    memset(&state_L, 0, sizeof(state_L));
+    memset(&state_R, 0, sizeof(state_R));
 }
 
+// Low Powerモードの8倍は、4倍のフィルタとハーフバンドの2段で行う(upsampling.c)ので、ここでは選ばない
 const FFT_FIR_PROFILE *
 fft_fir_core0_select_profile(uint32_t freq, uint16_t ratio, bool is_high_power) {
     switch (freq) {
         case UINT32_C(44'100):
-            if (ratio == UINT16_C(8)) {
-                return is_high_power ? &fft_fir_profile_in44100_to_352800_u8_hp
-                                     : &fft_fir_profile_in44100_to_352800_u8_lp;
+            if (ratio == UINT16_C(8) && is_high_power) {
+                return &fft_fir_profile_in44100_to_352800_u8_hp;
             }
             if (ratio == UINT16_C(4)) {
                 return is_high_power ? &fft_fir_profile_in44100_to_176400_u4_hp
@@ -344,24 +278,17 @@ fft_fir_core0_select_profile(uint32_t freq, uint16_t ratio, bool is_high_power) 
             break;
         case UINT32_C(88'200):
             if (ratio == UINT16_C(4)) {
-                return is_high_power ? &fft_fir_profile_in88200_to_352800_u4_tag24000_hp
-                                     : &fft_fir_profile_in88200_to_352800_u4_tag24000_lp;
+                return is_high_power ? &fft_fir_profile_in88200_to_352800_u4_hp
+                                     : &fft_fir_profile_in88200_to_352800_u4_lp;
             }
             if (ratio == UINT16_C(2)) {
                 return is_high_power ? &fft_fir_profile_in88200_to_176400_u2_hp
                                      : &fft_fir_profile_in88200_to_176400_u2_lp;
             }
             break;
-        case UINT32_C(176'400):
-            if (ratio == UINT16_C(2)) {
-                return is_high_power ? &fft_fir_profile_in176400_to_352800_u2_hp
-                                     : &fft_fir_profile_in176400_to_352800_u2_lp;
-            }
-            break;
         case UINT32_C(48'000):
-            if (ratio == UINT16_C(8)) {
-                return is_high_power ? &fft_fir_profile_in48000_to_384000_u8_hp
-                                     : &fft_fir_profile_in48000_to_384000_u8_lp;
+            if (ratio == UINT16_C(8) && is_high_power) {
+                return &fft_fir_profile_in48000_to_384000_u8_hp;
             }
             if (ratio == UINT16_C(4)) {
                 return is_high_power ? &fft_fir_profile_in48000_to_192000_u4_hp
@@ -378,12 +305,6 @@ fft_fir_core0_select_profile(uint32_t freq, uint16_t ratio, bool is_high_power) 
                                      : &fft_fir_profile_in96000_to_192000_u2_lp;
             }
             break;
-        case UINT32_C(192'000):
-            if (ratio == UINT16_C(2)) {
-                return is_high_power ? &fft_fir_profile_in192000_to_384000_u2_hp
-                                     : &fft_fir_profile_in192000_to_384000_u2_lp;
-            }
-            break;
         default:
             break;
     }
@@ -397,24 +318,25 @@ uint32_t fft_fir_core0_process_block(
     float *out_L,
     float *out_R
 ) {
-    return fft_fir_core0_process_block_stage(profile, in_L, in_R, out_L, out_R, UINT8_C(0));
-}
-
-uint32_t fft_fir_core0_process_block_stage(
-    const FFT_FIR_PROFILE *profile,
-    const float *in_L,
-    const float *in_R,
-    float *out_L,
-    float *out_R,
-    uint8_t stage
-) {
-    if (profile == nullptr) {
+    if (profile == nullptr || !fft_fir_profile_is_valid(profile)) {
         return UINT32_C(0);
     }
 
-    uint8_t index = stage < FFT_FIR_STAGE_MAX ? stage : UINT8_C(0);
-    fft_fir_process_channel(profile, in_L, out_L, &state_L[index]);
-    fft_fir_process_channel(profile, in_R, out_R, &state_R[index]);
+    arm_rfft_fast_instance_f32 *head_rfft = fft_fir_get_rfft(profile->head_fft_len);
+    if (head_rfft == nullptr) {
+        return UINT32_C(0);
+    }
+    fft_fir_process_head(profile, head_rfft, in_L, out_L, &state_L);
+    fft_fir_process_head(profile, head_rfft, in_R, out_R, &state_R);
+
+    if (profile->tail_parts > UINT32_C(0)) {
+        arm_rfft_fast_instance_f32 *tail_rfft = fft_fir_get_rfft(profile->tail_fft_len);
+        if (tail_rfft == nullptr) {
+            return UINT32_C(0);
+        }
+        fft_fir_process_tail(profile, tail_rfft, in_L, out_L, &state_L);
+        fft_fir_process_tail(profile, tail_rfft, in_R, out_R, &state_R);
+    }
 
     return profile->input_len * profile->up_ratio;
 }

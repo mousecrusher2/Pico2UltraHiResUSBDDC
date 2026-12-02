@@ -25,8 +25,7 @@
 
 // 1ブロックの最大の長さ(ワード数)
 static constexpr uint32_t SIZE_I2S_DMA_BLOCK =
-    (UINT32_C(49) * UINT32_C(2) * CORE0_UP_RATIO_MAX * CORE1_UP_RATIO_MAX * CORE1_PROCESS_US
-        / UINT32_C(1000))
+    (UINT32_C(49) * UINT32_C(2) * CORE0_UP_RATIO_MAX * CORE1_PROCESS_US / UINT32_C(1000))
     + UINT32_C(256);
 
 void i2s_dma_init(PIO pio, uint32_t sm);

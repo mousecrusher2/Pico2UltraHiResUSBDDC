@@ -3,4 +3,3 @@ pico_sdk_import.cmake linguist-vendored
 
 src/fft_fir_coef.c linguist-generated
 src/fft_fir_coef.h linguist-generated
-src/upsampling_coef.c linguist-generated

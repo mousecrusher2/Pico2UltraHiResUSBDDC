@@ -1,7 +1,6 @@
 # 生成スクリプトが出力する係数
 src/fft_fir_coef.c
 src/fft_fir_coef.h
-src/upsampling_coef.c
 
 # 同梱している外部のコード
 external/**

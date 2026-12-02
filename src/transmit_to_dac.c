@@ -15,20 +15,16 @@
 #include <pico/stdlib.h>
 
 #include "common.h"
-#include "fft_fir_coef.h"
 #include "i2s_dma.h"
 #include "i2s_pio_interface.h"
 #include "ringbuffer.h"
-#include "upsampling.h"
 
 // 1ブロックの最大のサンプル数
-static constexpr uint32_t SIZE_BLOCK_OUT = SIZE_I2S_DMA_BLOCK / UINT32_C(2);
-static constexpr uint32_t SIZE_BLOCK_IN = SIZE_BLOCK_OUT / CORE1_UP_RATIO_MAX;
+static constexpr uint32_t SIZE_BLOCK = SIZE_I2S_DMA_BLOCK / UINT32_C(2);
 
-static_assert(SIZE_BLOCK_IN >= FFT_FIR_MAX_INPUT, "CORE1_PROCESS_US is too small");
 // 出力を始めるときに、すべてのブロックを埋められるようにする
 static_assert(
-    SIZE_BLOCK_IN * DEPTH_DMA_TX_BUFFER <= (uint32_t)SIZE_BUFFER_FB_THRESHOLD,
+    SIZE_BLOCK * DEPTH_DMA_TX_BUFFER <= (uint32_t)SIZE_BUFFER_FB_THRESHOLD,
     "SIZE_BUFFER_FB_THRESHOLD is too small to fill all DMA blocks"
 );
 
@@ -39,9 +35,8 @@ static constexpr uint32_t sm = UINT32_C(0);
 static pio_sm_config sm_config;
 static uint32_t offset;
 
-// 1ブロックのアップサンプリング前と後のサンプル数 出力を始めるときに決める
-static uint32_t block_in_len;
-static uint32_t block_out_len;
+// 1ブロックのサンプル数 出力を始めるときに決める
+static uint32_t block_len;
 
 atomic_bool enable_output = false;
 _Atomic uint32_t time_start_output_us;
@@ -89,71 +84,45 @@ void init_i2s_interface(void) {
     i2s_dma_init(pio, sm);
 }
 
-static float from_core0_Lch[SIZE_BLOCK_IN];
-static float from_core0_Rch[SIZE_BLOCK_IN];
-static float upsr_core1_Lch[SIZE_BLOCK_OUT];
-static float upsr_core1_Rch[SIZE_BLOCK_OUT];
+static float from_core0_Lch[SIZE_BLOCK];
+static float from_core0_Rch[SIZE_BLOCK];
 
 // 1ブロックの長さを決める
 static void set_block_len(void) {
-    uint32_t freq_in = active_freq * get_ratio_upsampling_core0(active_freq);
-    uint32_t in_len =
-        (uint32_t)((uint64_t)freq_in * CORE1_PROCESS_US / UINT64_C(1'000'000)); // us -> s
-    uint32_t core1_block_len = upsampling_core1_get_block_len();
+    uint32_t freq_out = active_freq * get_ratio_upsampling_core0(active_freq);
+    uint32_t len =
+        (uint32_t)((uint64_t)freq_out * CORE1_PROCESS_US / UINT64_C(1'000'000)); // us -> s
 
-    if (in_len < core1_block_len) {
-        in_len = core1_block_len;
-    }
-    if (in_len > SIZE_BLOCK_IN) {
-        in_len = SIZE_BLOCK_IN;
-    }
-    if (core1_block_len > UINT32_C(0)) {
-        in_len -= in_len % core1_block_len;
+    if (len > SIZE_BLOCK) {
+        len = SIZE_BLOCK;
     }
     // CORE1_PROCESS_USが小さくても、長さ0のブロックにはしない
-    if (in_len == UINT32_C(0)) {
-        in_len = UINT32_C(1);
+    if (len == UINT32_C(0)) {
+        len = UINT32_C(1);
     }
 
-    block_in_len = in_len;
-    block_out_len = in_len * get_ratio_upsampling_core1();
+    block_len = len;
 }
 
-// 1ブロックをアップサンプリングしてDMAに渡す
-// 入力がin_lenしかないときと、アップサンプリングの出力が足りないときは、残りを無音にする
+// 1ブロックを32bit整数に変換してDMAに渡す 入力がlengthしかないときは、残りを無音にする
 // 空いているブロックか入力がないときは、何もせずにfalseを返す
-static bool submit_block(uint32_t in_len) {
+static bool submit_block(uint32_t length) {
     uint32_t *block = i2s_dma_get_free_block();
     if (block == nullptr) {
         return false;
     }
-    if (!ringbuf_read_array(from_core0_Lch, from_core0_Rch, in_len, &buffer_upsr_data_0)) {
+    if (!ringbuf_read_array(from_core0_Lch, from_core0_Rch, length, &buffer_upsr_data_0)) {
         return false;
-    }
-    if (in_len < block_in_len) {
-        memset(from_core0_Lch + in_len, 0, sizeof(float) * (block_in_len - in_len));
-        memset(from_core0_Rch + in_len, 0, sizeof(float) * (block_in_len - in_len));
-    }
-
-    uint32_t out_len = upsampling_process_core1(
-        from_core0_Lch,
-        from_core0_Rch,
-        upsr_core1_Lch,
-        upsr_core1_Rch,
-        block_in_len
-    );
-    if (out_len > block_out_len) {
-        out_len = block_out_len;
     }
 
     uint32_t count = UINT32_C(0);
-    for (uint32_t i = UINT32_C(0); i < out_len; i++) {
-        block[count++] = (uint32_t)float_to_int32_saturating(upsr_core1_Lch[i]);
-        block[count++] = (uint32_t)float_to_int32_saturating(upsr_core1_Rch[i]);
+    for (uint32_t i = UINT32_C(0); i < length; i++) {
+        block[count++] = (uint32_t)float_to_int32_saturating(from_core0_Lch[i]);
+        block[count++] = (uint32_t)float_to_int32_saturating(from_core0_Rch[i]);
     }
-    uint32_t block_len = block_out_len * UINT32_C(2);
-    if (count < block_len) {
-        memset(block + count, 0, sizeof(uint32_t) * (block_len - count));
+    uint32_t block_words = block_len * UINT32_C(2);
+    if (count < block_words) {
+        memset(block + count, 0, sizeof(uint32_t) * (block_words - count));
     }
     i2s_dma_submit_block();
     return true;
@@ -163,11 +132,11 @@ static bool submit_block(uint32_t in_len) {
 static void start_output(void) {
     set_block_len();
     restart_pio();
-    i2s_dma_prepare(block_out_len * UINT32_C(2));
+    i2s_dma_prepare(block_len * UINT32_C(2));
 
     bool is_submitted = true;
     while (is_submitted) {
-        is_submitted = submit_block(block_in_len);
+        is_submitted = submit_block(block_len);
     }
 
     atomic_store_explicit(&time_start_output_us, time_us_32(), memory_order_relaxed);
@@ -181,7 +150,7 @@ static bool submit_remaining(void) {
     if (length <= INT32_C(0)) {
         return false;
     }
-    return submit_block((uint32_t)length < block_in_len ? (uint32_t)length : block_in_len);
+    return submit_block((uint32_t)length < block_len ? (uint32_t)length : block_len);
 }
 
 bool transmit_to_dac_task(void) {
@@ -207,7 +176,7 @@ bool transmit_to_dac_task(void) {
         return true;
     }
 
-    return submit_block(block_in_len);
+    return submit_block(block_len);
 }
 
 void stop_output(void) {

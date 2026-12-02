@@ -15,12 +15,6 @@
 #include "ess_specific.h"
 #include "ringbuffer.h"
 
-typedef enum : uint8_t {
-    CORE1_FIR_MODE_HALF_BAND = 0,
-    CORE1_FIR_MODE_POLYPHASE = 1,
-    CORE1_FIR_MODE_FFT = 2,
-} CORE1_FIR_MODE_TYPE;
-
 // User Configurable ------------------------------------------------------------------
 
 static constexpr bool TEST_MODE = true;
@@ -49,12 +43,9 @@ static constexpr bool I2S_SIDESET_CHANGE = false;
 static constexpr uint32_t I2S_DATA_PIN = UINT32_C(26);
 static constexpr uint32_t I2S_SIDESET_BASE = UINT32_C(27);
 
-// Core0の倍率は44.1/48kHz系の値(96kHz系は1/2、192kHz系は1/4、下限1)
+// Core0の倍率は44.1/48kHzのときの値(88.2/96kHzは1/2、下限1) 出力は最大384kHz(48kHzの8倍)
 static constexpr uint16_t CORE0_UP_RATIO_HP = UINT16_C(8);
 static constexpr uint16_t CORE0_UP_RATIO_LP = UINT16_C(4);
-// Core1の倍率はそのまま適用される(1/2/4に対応)
-static constexpr uint16_t CORE1_UP_RATIO_HP = UINT16_C(1);
-static constexpr uint16_t CORE1_UP_RATIO_LP = UINT16_C(1);
 // クリップを防ぐためのゲイン(フィルタに合わせて調整する)
 static constexpr float DEFAULT_GAIN_RATIO = 0.88F;
 
@@ -110,10 +101,7 @@ static constexpr uint32_t AUDIO_INITIAL_FREQ = UINT32_C(44'100);
 
 static constexpr uint16_t CORE0_UP_RATIO_MAX =
     CORE0_UP_RATIO_HP > CORE0_UP_RATIO_LP ? CORE0_UP_RATIO_HP : CORE0_UP_RATIO_LP;
-static constexpr uint16_t CORE1_UP_RATIO_MAX =
-    CORE1_UP_RATIO_HP > CORE1_UP_RATIO_LP ? CORE1_UP_RATIO_HP : CORE1_UP_RATIO_LP;
-
-static constexpr CORE1_FIR_MODE_TYPE CORE1_FIR_MODE = CORE1_FIR_MODE_POLYPHASE;
+static_assert(CORE0_UP_RATIO_MAX <= UINT16_C(8), "the output is limited to 384kHz");
 
 static constexpr uint32_t DCDC_MODE_PIN = UINT32_C(23);
 static constexpr uint32_t ONBOARD_LED_PIN = UINT32_C(25);
@@ -238,10 +226,6 @@ float_to_int32_saturating_array(const float *input, int32_t *output, uint32_t le
     uint16_t base = get_is_high_power_mode() ? CORE0_UP_RATIO_HP : CORE0_UP_RATIO_LP;
     uint16_t ratio;
     switch (freq) {
-        case UINT32_C(192'000):
-        case UINT32_C(176'400):
-            ratio = base >> UINT16_C(2);
-            break;
         case UINT32_C(96'000):
         case UINT32_C(88'200):
             ratio = base >> UINT16_C(1);
@@ -253,14 +237,6 @@ float_to_int32_saturating_array(const float *input, int32_t *output, uint32_t le
             break;
     }
 
-    if (ratio == UINT16_C(0)) {
-        return UINT16_C(1);
-    }
-    return ratio;
-}
-
-[[nodiscard]] static inline uint16_t get_ratio_upsampling_core1(void) {
-    uint16_t ratio = get_is_high_power_mode() ? CORE1_UP_RATIO_HP : CORE1_UP_RATIO_LP;
     if (ratio == UINT16_C(0)) {
         return UINT16_C(1);
     }

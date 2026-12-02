@@ -52,8 +52,6 @@ set(CMSIS_DSP_SOURCES
         external/CMSIS/DSP/Source/CommonTables/arm_common_tables.c
         external/CMSIS/DSP/Source/CommonTables/arm_const_structs.c
         external/CMSIS/DSP/Source/ComplexMathFunctions/arm_cmplx_mult_cmplx_f32.c
-        external/CMSIS/DSP/Source/FilteringFunctions/arm_biquad_cascade_df1_f32.c
-        external/CMSIS/DSP/Source/FilteringFunctions/arm_biquad_cascade_df1_init_f32.c
         external/CMSIS/DSP/Source/TransformFunctions/arm_bitreversal2.c
         external/CMSIS/DSP/Source/TransformFunctions/arm_cfft_f32.c
         external/CMSIS/DSP/Source/TransformFunctions/arm_cfft_init_f32.c
@@ -75,12 +73,9 @@ add_executable(Pico2UltraHiResUSBDDC
         src/i2s_pio_interface.c
         src/i2s_dma.c
         src/transmit_to_dac.c
-        src/upsampling_coef.c
         src/fft_fir_coef.c
         src/upsampling.c
-        src/upsampling_bq.c
         src/fft_fir_core0.c
-        src/fft_fir_core1.c
         src/ringbuffer.c
         src/debug_with_gpio.c
         src/ess_specific.c

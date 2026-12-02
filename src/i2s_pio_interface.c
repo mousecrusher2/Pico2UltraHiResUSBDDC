@@ -42,7 +42,7 @@ void I2S_16bit_program_init(
     sm_config_set_out_pins(&sm_config, data_pin, UINT32_C(1));
     sm_config_set_sideset_pins(&sm_config, sideset_base);
     sm_config_set_out_shift(&sm_config, false, true, UINT32_C(32));
-    uint32_t output_freq = freq * get_ratio_upsampling_core0(freq) * get_ratio_upsampling_core1();
+    uint32_t output_freq = freq * get_ratio_upsampling_core0(freq);
     float div = (float)clock_get_hz(clk_sys) / (float)(output_freq << UINT32_C(7));
     sm_config_set_clkdiv(&sm_config, div);
 
@@ -77,7 +77,7 @@ void I2S_32bit_program_init(
     sm_config_set_out_pins(&sm_config, data_pin, UINT32_C(1));
     sm_config_set_sideset_pins(&sm_config, sideset_base);
     sm_config_set_out_shift(&sm_config, false, true, UINT32_C(32));
-    uint32_t output_freq = freq * get_ratio_upsampling_core0(freq) * get_ratio_upsampling_core1();
+    uint32_t output_freq = freq * get_ratio_upsampling_core0(freq);
     float div = (float)clock_get_hz(clk_sys) / (float)(output_freq << UINT32_C(7));
     sm_config_set_clkdiv(&sm_config, div);
 
@@ -112,7 +112,7 @@ void I2S_32bit_inv_program_init(
     sm_config_set_out_pins(&sm_config, data_pin, UINT32_C(1));
     sm_config_set_sideset_pins(&sm_config, sideset_base);
     sm_config_set_out_shift(&sm_config, false, true, UINT32_C(32));
-    uint32_t output_freq = freq * get_ratio_upsampling_core0(freq) * get_ratio_upsampling_core1();
+    uint32_t output_freq = freq * get_ratio_upsampling_core0(freq);
     float div = (float)clock_get_hz(clk_sys) / (float)(output_freq << UINT32_C(7));
     sm_config_set_clkdiv(&sm_config, div);
 
@@ -128,9 +128,7 @@ void I2S_freq_init(PIO pio, uint32_t sm, pio_sm_config *sm_config, uint32_t offs
     pio_sm_set_enabled(pio, sm, false);
 
     float div = (float)clock_get_hz(clk_sys)
-                / (float)((active_freq * get_ratio_upsampling_core0(active_freq)
-                              * get_ratio_upsampling_core1())
-                          << UINT32_C(7));
+                / (float)((active_freq * get_ratio_upsampling_core0(active_freq)) << UINT32_C(7));
     sm_config_set_clkdiv(sm_config, div);
     pio_sm_init(pio, sm, offset, sm_config);
     pio_sm_set_enabled(pio, sm, true);

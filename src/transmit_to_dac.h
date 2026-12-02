@@ -14,7 +14,7 @@
 // 以下の関数は、Core1からだけ呼ぶ
 void init_i2s_interface(void);
 
-// 出力の開始と停止を判断し、最大で1ブロックをアップサンプリングしてDMAに渡す
+// 出力の開始と停止を判断し、最大で1ブロックをDMAに渡す
 // 続けて呼ぶ必要があるときはtrueを返す
 // falseを返したときは、データが届くかDMAの割り込みが起きるまで呼ばなくてよい
 [[nodiscard]] bool transmit_to_dac_task(void);

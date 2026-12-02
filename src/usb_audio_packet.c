@@ -104,7 +104,6 @@ void process_usb_audio_packet(const uint16_t *data, uint32_t byte_length) {
     static float ep_Rch[SIZE_EP_BUFFER];
     static uint32_t last_freq = UINT32_C(0);
     static uint16_t last_ratio = UINT16_C(0);
-    static uint16_t last_ratio_core1 = UINT16_C(0);
     static bool last_power = false;
     static float fft_gain_ratio = 1.0F;
 
@@ -116,36 +115,13 @@ void process_usb_audio_packet(const uint16_t *data, uint32_t byte_length) {
 
     bool power_mode = get_is_high_power_mode();
     uint16_t ratio = get_ratio_upsampling_core0(freq);
-    uint16_t ratio_core1 = get_ratio_upsampling_core1();
-    if (freq != last_freq || ratio != last_ratio || ratio_core1 != last_ratio_core1
-        || power_mode != last_power) {
-        float gain_core0 = 1.0F;
-        if (ratio == UINT16_C(8) && !power_mode) {
-            const FFT_FIR_PROFILE *profile_stage1 =
-                fft_fir_core0_select_profile(freq, UINT16_C(4), power_mode);
-            if (profile_stage1) {
-                gain_core0 = profile_stage1->gain_ratio;
-            } else {
-                const FFT_FIR_PROFILE *profile =
-                    fft_fir_core0_select_profile(freq, ratio, power_mode);
-                gain_core0 = profile ? profile->gain_ratio : 1.0F;
-            }
-        } else {
-            const FFT_FIR_PROFILE *profile = fft_fir_core0_select_profile(freq, ratio, power_mode);
-            gain_core0 = profile ? profile->gain_ratio : 1.0F;
-        }
-
-        float gain_core1 = 1.0F;
-        if (ratio_core1 > UINT16_C(1)) {
-            uint32_t freq_in = freq * get_ratio_upsampling_core0(freq);
-            const FFT_FIR_PROFILE *profile =
-                fft_fir_core0_select_profile(freq_in, ratio_core1, power_mode);
-            gain_core1 = profile ? profile->gain_ratio : 1.0F;
-        }
-        fft_gain_ratio = gain_core0 * gain_core1;
+    if (freq != last_freq || ratio != last_ratio || power_mode != last_power) {
+        // Low Powerモードの8倍は、4倍のフィルタとハーフバンドの2段で行う(upsampling.c)
+        uint16_t fft_ratio = (ratio == UINT16_C(8) && !power_mode) ? UINT16_C(4) : ratio;
+        const FFT_FIR_PROFILE *profile = fft_fir_core0_select_profile(freq, fft_ratio, power_mode);
+        fft_gain_ratio = profile ? profile->gain_ratio : 1.0F;
         last_freq = freq;
         last_ratio = ratio;
-        last_ratio_core1 = ratio_core1;
         last_power = power_mode;
     }
 

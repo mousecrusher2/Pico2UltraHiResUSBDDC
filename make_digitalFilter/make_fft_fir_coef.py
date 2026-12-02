@@ -19,12 +19,36 @@ type Float32Array = npt.NDArray[np.float32]
 
 
 # Block partition presets for FFT convolution (phase taps are processed in blocks).
-# head block: first block evaluated with a short FFT, tail: remaining blocks.
+# head: the first head_block_len taps of each phase, convolved every input block
+#       (one input block = head_block_len samples).
+# tail: the remaining taps, convolved once every tail_block_len input samples.
+#       The firmware adds the tail result to the output (tail_block_len -
+#       head_block_len) samples late, so the tail taps are placed that much earlier
+#       (see build_head_tail_fft). This needs
+#       head_block_len <= tail_block_len <= 2 * head_block_len and
+#       tail_block_len to be a multiple of head_block_len.
 @dataclass(frozen=True)
 class BlockConfig:
     head_block_len: int
     tail_block_len: int
     max_tail_parts: int
+
+    def __post_init__(self) -> None:
+        head = self.head_block_len
+        tail = self.tail_block_len
+        if tail % head != 0 or not (head <= tail <= 2 * head):
+            raise ValueError("tail_block_len must be head_block_len or twice it")
+        if self.max_tail_parts < 1:
+            raise ValueError("max_tail_parts must be positive")
+
+    def tail_lead(self) -> int:
+        # How far the tail result is added late (in input samples)
+        return self.tail_block_len - self.head_block_len
+
+    def max_phase_len(self) -> int:
+        # The tail covers taps [head_block_len, phase_len) placed at
+        # [head_block_len - tail_lead, ...), within max_tail_parts blocks
+        return self.tail_block_len * self.max_tail_parts + self.tail_lead()
 
 
 # u>=4 style filters: long phase, split 128 head + one 256 tail block
@@ -46,23 +70,12 @@ REMEZ_TAP_FACTOR = 0.60
 REMEZ_TAP_STEP_RATIO = 1.08
 REMEZ_MAX_PASS_RIPPLE_DB = 0.05
 
-# Core1 filter specs
-CORE1_PASS_HZ = 20000.0
-CORE1_STOP_RATIO = 0.49
-CORE1_ATTEN_HP_DB = 140.0
-CORE1_ATTEN_LP_DB = 110.0
-CORE1_POLY_TAPS_MAX = 48
-
 # Halfband FIR filter specs
 # need to set "passband < fs_out/4 < stopband"
 HB_44_PASS_HZ = 20000.0
 HB_44_STOP_HZ = 132300.0
 HB_48_PASS_HZ = 20000.0
 HB_48_STOP_HZ = 144000.0
-HB_44_HI_PASS_HZ = 20000.0
-HB_44_HI_STOP_HZ = 264600.0
-HB_48_HI_PASS_HZ = 20000.0
-HB_48_HI_STOP_HZ = 288000.0
 HB_STOP_ATTEN_DB = 145.0
 
 
@@ -80,7 +93,7 @@ class Halfband:
     taps: FloatArray
 
 
-@dataclass
+@dataclass(frozen=True)
 class Spec:
     fs_out: float
     up_ratio: int
@@ -89,15 +102,13 @@ class Spec:
     block: BlockConfig = BLOCK_LARGE
     atten_hp_db: float = DEFAULT_ATTEN_HP_DB
     atten_lp_db: float = DEFAULT_ATTEN_LP_DB
-    tag: str = ""
-    name: str = ""
+    # Power modes that use this filter (hp = high power mode, lp = low power mode)
+    modes: tuple[str, ...] = ("hp", "lp")
 
-    def __post_init__(self) -> None:
-        if not self.name:
-            fs_in = round(self.fs_out / self.up_ratio)
-            self.name = f"in{fs_in}_to_{int(self.fs_out)}_u{self.up_ratio}"
-            if self.tag:
-                self.name += f"_tag{self.tag}"
+    @property
+    def name(self) -> str:
+        fs_in = round(self.fs_out / self.up_ratio)
+        return f"in{fs_in}_to_{int(self.fs_out)}_u{self.up_ratio}"
 
     @property
     def head_block_len(self) -> int:
@@ -116,11 +127,9 @@ class Spec:
 class FftProfile:
     spec: Spec
     suffix: str
-    name_prefix: str
     taps: FloatArray
     head_fft_len: int
     head_block_len: int
-    head_parts: int
     tail_fft_len: int
     tail_block_len: int
     tail_parts: int
@@ -130,20 +139,6 @@ class FftProfile:
     stop_att: float
     head_h_fft: Float32Array
     tail_h_fft: Float32Array
-    dc_gain: float
-    gain_ratio: float
-
-
-@dataclass(frozen=True, eq=False)
-class PolyProfile:
-    spec: Spec
-    suffix: str
-    taps: FloatArray
-    taps_count: int
-    phase_len: int
-    stop_att: float
-    even_taps: Float32Array
-    odd_taps: Float32Array
     dc_gain: float
     gain_ratio: float
 
@@ -158,78 +153,37 @@ class PlotGroup:
     variants: dict[str, FloatArray] = field(default_factory=dict)
 
 
-# Core0 upsampling filters.
+# Core0 upsampling filters for the USB input rates (44.1/48/88.2/96 kHz).
 # The filter name (and thus the exported C symbol fft_fir_profile_<name>_<hp|lp>,
 # referenced from src/fft_fir_core0.c) is derived from the filter *type* only:
-#   in<fs_in>_to_<fs_out>_u<up_ratio>[_tag<tag>]
+#   in<fs_in>_to_<fs_out>_u<up_ratio>
 # so changing pass/stop bands or attenuation never breaks the firmware sources.
-#   fs_out   : output sample rate [Hz]
-#   up_ratio : interpolation factor
-#   f_stop   : stopband edge [Hz]  (passband edge uses DEFAULT_PASS_HZ)
-#   block    : BLOCK_LARGE / BLOCK_SMALL (see presets above)
-#   tag      : optional suffix to keep two same-type filters apart
+#   fs_out    : output sample rate [Hz]
+#   up_ratio  : interpolation factor
+#   f_stop    : stopband edge [Hz]  (passband edge uses DEFAULT_PASS_HZ)
+#   block     : BLOCK_LARGE / BLOCK_SMALL (see presets above)
+#   modes     : the low power mode does u8 as u4 + halfband u2, so u8 is hp only
 CORE0_SPECS = [
     Spec(fs_out=176400.0, up_ratio=4, f_stop=28000.0, block=BLOCK_LARGE),
     Spec(fs_out=176400.0, up_ratio=2, f_stop=44100.0, block=BLOCK_SMALL),
     Spec(fs_out=192000.0, up_ratio=4, f_stop=28000.0, block=BLOCK_LARGE),
     Spec(fs_out=192000.0, up_ratio=2, f_stop=48000.0, block=BLOCK_SMALL),
-    Spec(fs_out=352800.0, up_ratio=8, f_stop=28000.0, block=BLOCK_LARGE),
-    Spec(fs_out=352800.0, up_ratio=4, f_stop=44100.0, block=BLOCK_LARGE, tag="22050"),
-    Spec(fs_out=352800.0, up_ratio=4, f_stop=48000.0, block=BLOCK_LARGE, tag="24000"),
-    Spec(fs_out=352800.0, up_ratio=2, f_stop=96000.0, block=BLOCK_SMALL),
-    Spec(fs_out=384000.0, up_ratio=8, f_stop=28000.0, block=BLOCK_LARGE),
+    Spec(
+        fs_out=352800.0,
+        up_ratio=8,
+        f_stop=28000.0,
+        block=BLOCK_LARGE,
+        modes=("hp",),
+    ),
+    Spec(fs_out=352800.0, up_ratio=4, f_stop=48000.0, block=BLOCK_LARGE),
+    Spec(
+        fs_out=384000.0,
+        up_ratio=8,
+        f_stop=28000.0,
+        block=BLOCK_LARGE,
+        modes=("hp",),
+    ),
     Spec(fs_out=384000.0, up_ratio=4, f_stop=48000.0, block=BLOCK_LARGE),
-    Spec(fs_out=384000.0, up_ratio=2, f_stop=96000.0, block=BLOCK_SMALL),
-]
-
-
-def core1_stop(fs_out: float) -> float:
-    return fs_out * CORE1_STOP_RATIO
-
-
-def core1_name(fs_out: float, up_ratio: int) -> str:
-    fs_in = round(fs_out / up_ratio)
-    return f"in{fs_in}_to_{int(fs_out)}_u{up_ratio}"
-
-
-def make_core1_spec(fs_out: float, up_ratio: int, block: BlockConfig) -> Spec:
-    return Spec(
-        name=core1_name(fs_out, up_ratio),
-        fs_out=fs_out,
-        up_ratio=up_ratio,
-        f_stop=core1_stop(fs_out),
-        f_pass=CORE1_PASS_HZ,
-        block=block,
-        atten_hp_db=CORE1_ATTEN_HP_DB,
-        atten_lp_db=CORE1_ATTEN_LP_DB,
-    )
-
-
-# Core1 upsampling filters (names are referenced from src/fft_fir_core1.c).
-CORE1_SPECS = [
-    make_core1_spec(176400.0, 4, BLOCK_LARGE),
-    make_core1_spec(176400.0, 2, BLOCK_SMALL),
-    make_core1_spec(192000.0, 4, BLOCK_LARGE),
-    make_core1_spec(192000.0, 2, BLOCK_SMALL),
-    make_core1_spec(352800.0, 8, BLOCK_LARGE),
-    make_core1_spec(352800.0, 4, BLOCK_LARGE),
-    make_core1_spec(352800.0, 2, BLOCK_SMALL),
-    make_core1_spec(384000.0, 8, BLOCK_LARGE),
-    make_core1_spec(384000.0, 4, BLOCK_LARGE),
-    make_core1_spec(384000.0, 2, BLOCK_SMALL),
-    make_core1_spec(705600.0, 2, BLOCK_SMALL),
-    make_core1_spec(768000.0, 2, BLOCK_SMALL),
-]
-
-# Core1 u2 fallback polyphase (non-FFT) filters
-# (names are referenced from src/upsampling.c).
-CORE1_POLY_SPECS = [
-    make_core1_spec(176400.0, 2, BLOCK_SMALL),
-    make_core1_spec(192000.0, 2, BLOCK_SMALL),
-    make_core1_spec(352800.0, 2, BLOCK_SMALL),
-    make_core1_spec(384000.0, 2, BLOCK_SMALL),
-    make_core1_spec(705600.0, 2, BLOCK_SMALL),
-    make_core1_spec(768000.0, 2, BLOCK_SMALL),
 ]
 
 
@@ -429,16 +383,7 @@ def design_lowpass(
 
 
 def design_filter(spec: Spec, atten_db: float) -> tuple[FloatArray, float] | None:
-    max_phase_len = max(spec.head_block_len, spec.tail_block_len * spec.max_tail_parts)
-    max_taps = spec.up_ratio * max_phase_len
-    return design_lowpass(
-        spec.fs_out, spec.f_pass, spec.f_stop, spec.up_ratio, atten_db, max_taps
-    )
-
-
-def design_polyphase_filter(
-    spec: Spec, atten_db: float, max_taps: int
-) -> tuple[FloatArray, float] | None:
+    max_taps = spec.up_ratio * spec.block.max_phase_len()
     return design_lowpass(
         spec.fs_out, spec.f_pass, spec.f_stop, spec.up_ratio, atten_db, max_taps
     )
@@ -476,20 +421,26 @@ def build_partition_fft(
 
 
 def build_head_tail_fft(
-    taps: FloatArray, up_ratio: int, head_block_len: int, tail_block_len: int
+    taps: FloatArray, up_ratio: int, block: BlockConfig
 ) -> tuple[Float32Array, Float32Array, int]:
+    head_block_len = block.head_block_len
+    tail_block_len = block.tail_block_len
     phase_len = taps.shape[0] // up_ratio
     if phase_len <= 0:
         raise ValueError("phase length must be positive")
+    if phase_len > block.max_phase_len():
+        raise ValueError("phase length exceeds the block configuration")
     tail_len = max(0, phase_len - head_block_len)
-    tail_parts = int(np.ceil(phase_len / tail_block_len)) if tail_len > 0 else 0
+    # Tail tap i (i >= head_block_len) goes to index i - tail_lead
+    tail_pad = head_block_len - block.tail_lead()
+    tail_parts = (
+        int(np.ceil((tail_pad + tail_len) / tail_block_len)) if tail_len > 0 else 0
+    )
 
     head_fft_len = head_block_len * 2
     tail_fft_len = tail_block_len * 2
-    head_h_fft = np.zeros((up_ratio, 1, head_fft_len), dtype=np.float32)
-    tail_h_fft = np.zeros(
-        (up_ratio, max(1, tail_parts), tail_fft_len), dtype=np.float32
-    )
+    head_h_fft = np.zeros((up_ratio, head_fft_len), dtype=np.float32)
+    tail_h_fft = np.zeros((up_ratio, tail_parts, tail_fft_len), dtype=np.float32)
 
     for phase in range(up_ratio):
         phase_taps = taps[phase::up_ratio]
@@ -497,7 +448,7 @@ def build_head_tail_fft(
             raise ValueError("phase length mismatch")
         head_taps = phase_taps[:head_block_len]
         head_part, _ = build_partition_fft(head_taps, head_block_len, head_fft_len)
-        head_h_fft[phase, 0, :] = head_part[0]
+        head_h_fft[phase, :] = head_part[0]
 
         if tail_len > 0:
             tail_taps = phase_taps[head_block_len:]
@@ -505,7 +456,7 @@ def build_head_tail_fft(
                 raise ValueError("tail length mismatch")
             padded_tail_taps = np.concatenate(
                 [
-                    np.zeros(head_block_len, dtype=np.float32),
+                    np.zeros(tail_pad, dtype=np.float32),
                     tail_taps.astype(np.float32),
                 ]
             )
@@ -514,7 +465,7 @@ def build_head_tail_fft(
             )
             if parts != tail_parts:
                 raise ValueError("tail parts mismatch")
-            tail_h_fft[phase, :parts, :] = tail_part
+            tail_h_fft[phase, :, :] = tail_part
 
     return head_h_fft, tail_h_fft, tail_parts
 
@@ -567,13 +518,9 @@ def design_halfband(
     )
 
 
-def calc_dc_gain(
-    head_h_fft: Float32Array, tail_h_fft: Float32Array, tail_parts: int
-) -> float:
-    head_dc = np.sum(head_h_fft[:, :, 0], axis=1)
-    tail_dc = np.zeros_like(head_dc)
-    if tail_parts > 0:
-        tail_dc = np.sum(tail_h_fft[:, :tail_parts, 0], axis=1)
+def calc_dc_gain(head_h_fft: Float32Array, tail_h_fft: Float32Array) -> float:
+    head_dc = head_h_fft[:, 0]
+    tail_dc = np.sum(tail_h_fft[:, :, 0], axis=1)
     return float(np.mean(head_dc + tail_dc))
 
 
@@ -590,14 +537,12 @@ def format_c_array(
 
 
 def add_profiles(
-    specs: list[Spec],
-    name_prefix: str,
-    profiles: list[FftProfile],
-    maxima: dict[str, int],
+    specs: list[Spec], profiles: list[FftProfile], maxima: dict[str, int]
 ) -> None:
     for spec in specs:
-        for suffix, atten in (("hp", spec.atten_hp_db), ("lp", spec.atten_lp_db)):
-            result = design_filter(spec, atten)
+        attens = {"hp": spec.atten_hp_db, "lp": spec.atten_lp_db}
+        for suffix in spec.modes:
+            result = design_filter(spec, attens[suffix])
             if result is None:
                 raise RuntimeError(f"Failed to design filter for {spec.name}_{suffix}")
             taps, stop_att = result
@@ -605,29 +550,24 @@ def add_profiles(
             if taps_count % spec.up_ratio != 0:
                 raise RuntimeError("tap count not divisible by up_ratio")
             phase_len = taps_count // spec.up_ratio
-            head_fft_len = spec.head_block_len * 2
-            tail_fft_len = spec.tail_block_len * 2
-            input_len = spec.head_block_len
             head_h_fft, tail_h_fft, tail_parts = build_head_tail_fft(
-                taps, spec.up_ratio, spec.head_block_len, spec.tail_block_len
+                taps, spec.up_ratio, spec.block
             )
-            dc_gain = calc_dc_gain(head_h_fft, tail_h_fft, tail_parts)
+            dc_gain = calc_dc_gain(head_h_fft, tail_h_fft)
             gain_ratio = 1.0 / dc_gain if abs(dc_gain) > 1e-9 else 1.0
             profiles.append(
                 FftProfile(
                     spec=spec,
                     suffix=suffix,
-                    name_prefix=name_prefix,
                     taps=taps,
-                    head_fft_len=head_fft_len,
+                    head_fft_len=spec.head_block_len * 2,
                     head_block_len=spec.head_block_len,
-                    head_parts=1,
-                    tail_fft_len=tail_fft_len,
+                    tail_fft_len=spec.tail_block_len * 2,
                     tail_block_len=spec.tail_block_len,
                     tail_parts=tail_parts,
                     taps_count=taps_count,
                     phase_len=phase_len,
-                    input_len=input_len,
+                    input_len=spec.head_block_len,
                     stop_att=stop_att,
                     head_h_fft=head_h_fft,
                     tail_h_fft=tail_h_fft,
@@ -635,57 +575,14 @@ def add_profiles(
                     gain_ratio=gain_ratio,
                 )
             )
-            maxima["phase_len"] = max(maxima["phase_len"], phase_len)
-            maxima["head_parts"] = max(maxima["head_parts"], 1)
-            maxima["tail_parts"] = max(maxima["tail_parts"], tail_parts)
             maxima["up_ratio"] = max(maxima["up_ratio"], spec.up_ratio)
+            maxima["tail_parts"] = max(maxima["tail_parts"], tail_parts)
             maxima["head_block_len"] = max(
                 maxima["head_block_len"], spec.head_block_len
             )
             maxima["tail_block_len"] = max(
                 maxima["tail_block_len"], spec.tail_block_len
             )
-            maxima["head_fft_len"] = max(maxima["head_fft_len"], head_fft_len)
-            maxima["tail_fft_len"] = max(maxima["tail_fft_len"], tail_fft_len)
-
-
-def add_poly_profiles(
-    specs: list[Spec], poly_profiles: list[PolyProfile], maxima: dict[str, int]
-) -> None:
-    for spec in specs:
-        for suffix, atten in (("hp", spec.atten_hp_db), ("lp", spec.atten_lp_db)):
-            result = design_polyphase_filter(spec, atten, CORE1_POLY_TAPS_MAX)
-            if result is None:
-                raise RuntimeError(
-                    f"Failed to design polyphase filter for {spec.name}_{suffix}"
-                )
-            taps, stop_att = result
-            taps_count = taps.shape[0]
-            if taps_count % spec.up_ratio != 0:
-                raise RuntimeError("polyphase tap count not divisible by up_ratio")
-            phase_len = taps_count // spec.up_ratio
-            even_taps = taps[::2].astype(np.float32)
-            odd_taps = taps[1::2].astype(np.float32)
-            if even_taps.shape[0] != phase_len or odd_taps.shape[0] != phase_len:
-                raise RuntimeError("polyphase tap length mismatch")
-            dc_gain = float(np.sum(taps))
-            gain_ratio = 1.0 / dc_gain if abs(dc_gain) > 1e-9 else 1.0
-            poly_profiles.append(
-                PolyProfile(
-                    spec=spec,
-                    suffix=suffix,
-                    taps=taps,
-                    taps_count=taps_count,
-                    phase_len=phase_len,
-                    stop_att=stop_att,
-                    even_taps=even_taps,
-                    odd_taps=odd_taps,
-                    dc_gain=dc_gain,
-                    gain_ratio=gain_ratio,
-                )
-            )
-            maxima["poly_taps"] = max(maxima["poly_taps"], taps_count)
-            maxima["poly_phase_len"] = max(maxima["poly_phase_len"], phase_len)
 
 
 # ---------------------------------------------------------------------------
@@ -694,15 +591,13 @@ def add_poly_profiles(
 
 
 def collect_plot_groups(
-    profiles: list[FftProfile],
-    poly_profiles: list[PolyProfile],
-    halfbands: dict[str, Halfband],
+    profiles: list[FftProfile], halfbands: dict[str, Halfband]
 ) -> list[PlotGroup]:
     groups: dict[tuple[str, str], PlotGroup] = {}
     order: list[tuple[str, str]] = []
     for p in profiles:
         spec = p.spec
-        label = f"{p.name_prefix}{spec.name}"
+        label = spec.name
         key = ("fft", label)
         if key not in groups:
             groups[key] = PlotGroup(
@@ -713,19 +608,6 @@ def collect_plot_groups(
             )
             order.append(key)
         groups[key].variants[p.suffix] = p.taps
-    for poly in poly_profiles:
-        spec = poly.spec
-        label = f"core1_poly_{spec.name}"
-        key = ("poly", label)
-        if key not in groups:
-            groups[key] = PlotGroup(
-                label=label,
-                fs_out=spec.fs_out,
-                f_pass=spec.f_pass,
-                f_stop=spec.f_stop,
-            )
-            order.append(key)
-        groups[key].variants[poly.suffix] = poly.taps
     for name, hb in halfbands.items():
         label = f"halfband_{name}"
         key = ("halfband", label)
@@ -841,11 +723,10 @@ def write_group_csv(group: PlotGroup, path: Path) -> None:
 
 def plot_filters(
     profiles: list[FftProfile],
-    poly_profiles: list[PolyProfile],
     halfbands: dict[str, Halfband],
     args: argparse.Namespace,
 ) -> None:
-    groups = collect_plot_groups(profiles, poly_profiles, halfbands)
+    groups = collect_plot_groups(profiles, halfbands)
     groups = filter_plot_groups(groups, args.filter)
     if not groups:
         print("no filter matched --filter patterns", file=sys.stderr)
@@ -920,53 +801,34 @@ def main(argv: list[str] | None = None) -> None:
 
     profiles: list[FftProfile] = []
     maxima = {
-        "phase_len": 0,
-        "head_parts": 0,
-        "tail_parts": 0,
         "up_ratio": 0,
         "head_block_len": 0,
         "tail_block_len": 0,
-        "head_fft_len": 0,
-        "tail_fft_len": 0,
-        "poly_taps": 0,
-        "poly_phase_len": 0,
+        "tail_parts": 0,
     }
 
     # The keys are used as the suffix of the exported C symbols.
     halfbands = {
         "44": design_halfband(352800.0, HB_44_PASS_HZ, HB_44_STOP_HZ, HB_STOP_ATTEN_DB),
         "48": design_halfband(384000.0, HB_48_PASS_HZ, HB_48_STOP_HZ, HB_STOP_ATTEN_DB),
-        "44_hi": design_halfband(
-            705600.0, HB_44_HI_PASS_HZ, HB_44_HI_STOP_HZ, HB_STOP_ATTEN_DB
-        ),
-        "48_hi": design_halfband(
-            768000.0, HB_48_HI_PASS_HZ, HB_48_HI_STOP_HZ, HB_STOP_ATTEN_DB
-        ),
     }
 
-    add_profiles(CORE0_SPECS, "", profiles, maxima)
-    add_profiles(CORE1_SPECS, "core1_", profiles, maxima)
-    poly_profiles: list[PolyProfile] = []
-    add_poly_profiles(CORE1_POLY_SPECS, poly_profiles, maxima)
+    add_profiles(CORE0_SPECS, profiles, maxima)
 
     if not args.plot_only:
-        write_coefficient_files(
-            header_path, source_path, profiles, poly_profiles, maxima, halfbands
-        )
+        write_coefficient_files(header_path, source_path, profiles, maxima, halfbands)
 
     if args.plot or args.save_fig or args.save_csv:
-        plot_filters(profiles, poly_profiles, halfbands, args)
+        plot_filters(profiles, halfbands, args)
 
 
 def write_coefficient_files(
     header_path: Path,
     source_path: Path,
     profiles: list[FftProfile],
-    poly_profiles: list[PolyProfile],
     maxima: dict[str, int],
     halfbands: dict[str, Halfband],
 ) -> None:
-    max_fft_len = max(maxima["head_fft_len"], maxima["tail_fft_len"])
     with header_path.open("w", encoding="utf-8", newline="\n") as hf:
         hf.write("/*\n")
         hf.write(" * Auto-generated by make_digitalFilter/make_fft_fir_coef.py\n")
@@ -975,12 +837,8 @@ def write_coefficient_files(
         hf.write("#define FFT_FIR_COEF_H_\n\n")
         hf.write("#include <stdint.h>\n\n")
         hf.write(
-            "static constexpr uint32_t FFT_FIR_HEAD_BLOCK_LEN = "
+            "static constexpr uint32_t FFT_FIR_MAX_INPUT = "
             f"UINT32_C({maxima['head_block_len']});\n"
-        )
-        hf.write(
-            "static constexpr uint32_t FFT_FIR_HEAD_FFT_LEN = "
-            f"UINT32_C({maxima['head_fft_len']});\n"
         )
         hf.write(
             "static constexpr uint32_t FFT_FIR_TAIL_BLOCK_LEN = "
@@ -988,44 +846,23 @@ def write_coefficient_files(
         )
         hf.write(
             "static constexpr uint32_t FFT_FIR_TAIL_FFT_LEN = "
-            f"UINT32_C({maxima['tail_fft_len']});\n"
-        )
-        hf.write(
-            f"static constexpr uint32_t FFT_FIR_MAX_FFT_LEN = UINT32_C({max_fft_len});\n"
-        )
-        hf.write(
-            "static constexpr uint32_t FFT_FIR_MAX_PACKED_LEN = FFT_FIR_MAX_FFT_LEN;\n"
-        )
-        hf.write(
-            "static constexpr uint32_t FFT_FIR_MAX_HEAD_PARTS = "
-            f"UINT32_C({max(1, maxima['head_parts'])});\n"
+            "FFT_FIR_TAIL_BLOCK_LEN * UINT32_C(2);\n"
         )
         hf.write(
             "static constexpr uint32_t FFT_FIR_MAX_TAIL_PARTS = "
             f"UINT32_C({max(1, maxima['tail_parts'])});\n"
         )
         hf.write(
+            "static constexpr uint32_t FFT_FIR_MAX_FFT_LEN = "
+            f"UINT32_C({2 * max(maxima['head_block_len'], maxima['tail_block_len'])});\n"
+        )
+        hf.write(
             "static constexpr uint32_t FFT_FIR_MAX_UP_RATIO = "
             f"UINT32_C({maxima['up_ratio']});\n"
         )
         hf.write(
-            "static constexpr uint32_t FFT_FIR_MAX_PHASE_LEN = "
-            f"UINT32_C({maxima['phase_len']});\n"
-        )
-        hf.write(
-            "static constexpr uint32_t FFT_FIR_MAX_INPUT = FFT_FIR_HEAD_BLOCK_LEN;\n"
-        )
-        hf.write(
             "static constexpr uint32_t FFT_FIR_MAX_OUTPUT = "
-            "FFT_FIR_HEAD_BLOCK_LEN * FFT_FIR_MAX_UP_RATIO;\n\n"
-        )
-        hf.write(
-            "static constexpr uint32_t CORE1_POLY_TAPS_MAX = "
-            f"UINT32_C({maxima['poly_taps']});\n"
-        )
-        hf.write(
-            "static constexpr uint32_t CORE1_POLY_PHASE_LEN_MAX = "
-            f"UINT32_C({maxima['poly_phase_len']});\n\n"
+            "FFT_FIR_MAX_INPUT * FFT_FIR_MAX_UP_RATIO;\n\n"
         )
         for name, hb in halfbands.items():
             suffix = name.upper()
@@ -1044,8 +881,6 @@ def write_coefficient_files(
         hf.write("    uint32_t passband_hz;\n")
         hf.write("    uint32_t stopband_hz;\n")
         hf.write("    uint16_t head_fft_len;\n")
-        hf.write("    uint16_t head_block_len;\n")
-        hf.write("    uint16_t head_parts;\n")
         hf.write("    uint16_t tail_fft_len;\n")
         hf.write("    uint16_t tail_block_len;\n")
         hf.write("    uint16_t tail_parts;\n")
@@ -1055,53 +890,29 @@ def write_coefficient_files(
         hf.write("    uint16_t taps;\n")
         hf.write("    float dc_gain;\n")
         hf.write("    float gain_ratio;\n")
+        hf.write(
+            "    // 位相ごとのタップの先頭input_len個(head)と残り(tail)を0で埋めてFFTし、"
+            "arm_rfft_fast_f32の出力と同じ形式で並べたもの\n"
+        )
         hf.write("    const float *h_head_fft;\n")
+        hf.write("    // tail_partsが0のときはnullptr\n")
         hf.write("    const float *h_tail_fft;\n")
         hf.write("} FFT_FIR_PROFILE;\n\n")
 
-        hf.write("typedef struct\n{\n")
-        hf.write("    uint32_t fs_out_hz;\n")
-        hf.write("    uint32_t passband_hz;\n")
-        hf.write("    uint32_t stopband_hz;\n")
-        hf.write("    uint16_t up_ratio;\n")
-        hf.write("    uint16_t taps;\n")
-        hf.write("    uint16_t phase_len;\n")
-        hf.write("    float dc_gain;\n")
-        hf.write("    float gain_ratio;\n")
-        hf.write("    const float *even_taps;\n")
-        hf.write("    const float *odd_taps;\n")
-        hf.write("} CORE1_POLY_PROFILE;\n\n")
-
         for profile in profiles:
-            spec = profile.spec
-            suffix = profile.suffix
-            name_id = f"{profile.name_prefix}{spec.name}_{suffix}"
+            name_id = f"{profile.spec.name}_{profile.suffix}"
             hf.write(f"extern const float fft_fir_head_{name_id}[];\n")
-            hf.write(f"extern const float fft_fir_tail_{name_id}[];\n")
+            if profile.tail_parts > 0:
+                hf.write(f"extern const float fft_fir_tail_{name_id}[];\n")
         hf.write("\n")
-        for names in (("44", "48"), ("44_hi", "48_hi")):
-            for name in names:
-                hf.write(f"extern const float fft_fir_halfband_even_{name}[];\n")
-            for name in names:
-                hf.write(f"extern const float fft_fir_halfband_center_{name};\n")
-        hf.write("\n")
-        for poly in poly_profiles:
-            spec = poly.spec
-            suffix = poly.suffix
-            name_id = f"core1_poly_{spec.name}_{suffix}"
-            hf.write(f"extern const float {name_id}_even[];\n")
-            hf.write(f"extern const float {name_id}_odd[];\n")
+        for name in halfbands:
+            hf.write(f"extern const float fft_fir_halfband_even_{name}[];\n")
+        for name in halfbands:
+            hf.write(f"extern const float fft_fir_halfband_center_{name};\n")
         hf.write("\n")
         for profile in profiles:
-            spec = profile.spec
-            suffix = profile.suffix
-            name_id = f"{profile.name_prefix}{spec.name}_{suffix}"
+            name_id = f"{profile.spec.name}_{profile.suffix}"
             hf.write(f"extern const FFT_FIR_PROFILE fft_fir_profile_{name_id};\n")
-        for poly in poly_profiles:
-            spec = poly.spec
-            suffix = poly.suffix
-            name_id = f"core1_poly_{spec.name}_{suffix}"
-            hf.write(f"extern const CORE1_POLY_PROFILE {name_id};\n")
         hf.write("\n#endif\n")
 
     with source_path.open("w", encoding="utf-8", newline="\n") as cf:
@@ -1110,26 +921,19 @@ def write_coefficient_files(
         cf.write(" */\n\n")
         cf.write('#include "fft_fir_coef.h"\n\n')
         for profile in profiles:
-            spec = profile.spec
-            suffix = profile.suffix
-            taps_count = profile.taps_count
-            phase_len = profile.phase_len
-            input_len = profile.input_len
-            stop_att = profile.stop_att
-            head_h_fft = profile.head_h_fft
-            tail_h_fft = profile.tail_h_fft
-            name_id = f"{profile.name_prefix}{spec.name}_{suffix}"
+            name_id = f"{profile.spec.name}_{profile.suffix}"
             cf.write(
-                f"/* {spec.name}_{suffix}: taps={taps_count}, phase_len={phase_len}, "
+                f"/* {name_id}: taps={profile.taps_count}, phase_len={profile.phase_len}, "
                 f"head_block={profile.head_block_len}, tail_block={profile.tail_block_len}, "
-                f"tail_parts={profile.tail_parts}, stop_att={stop_att:.2f} dB */\n"
+                f"tail_parts={profile.tail_parts}, stop_att={profile.stop_att:.2f} dB */\n"
             )
             cf.write(f"const float fft_fir_head_{name_id}[] = {{\n")
-            cf.write(format_c_array(head_h_fft))
+            cf.write(format_c_array(profile.head_h_fft))
             cf.write("\n};\n\n")
-            cf.write(f"const float fft_fir_tail_{name_id}[] = {{\n")
-            cf.write(format_c_array(tail_h_fft))
-            cf.write("\n};\n\n")
+            if profile.tail_parts > 0:
+                cf.write(f"const float fft_fir_tail_{name_id}[] = {{\n")
+                cf.write(format_c_array(profile.tail_h_fft))
+                cf.write("\n};\n\n")
 
         for name, hb in halfbands.items():
             cf.write(
@@ -1143,67 +947,28 @@ def write_coefficient_files(
                 f"const float fft_fir_halfband_center_{name} = {hb.center:.9e}f;\n\n"
             )
 
-        for poly in poly_profiles:
-            spec = poly.spec
-            suffix = poly.suffix
-            taps_count = poly.taps_count
-            phase_len = poly.phase_len
-            stop_att = poly.stop_att
-            name_id = f"core1_poly_{spec.name}_{suffix}"
-            cf.write(
-                f"/* {name_id}: taps={taps_count}, phase_len={phase_len}, stop_att={stop_att:.2f} dB */\n"
-            )
-            cf.write(f"const float {name_id}_even[] = {{\n")
-            cf.write(format_c_array(poly.even_taps))
-            cf.write("\n};\n\n")
-            cf.write(f"const float {name_id}_odd[] = {{\n")
-            cf.write(format_c_array(poly.odd_taps))
-            cf.write("\n};\n\n")
-
         for profile in profiles:
             spec = profile.spec
-            suffix = profile.suffix
-            taps_count = profile.taps_count
-            phase_len = profile.phase_len
-            input_len = profile.input_len
-            name_id = f"{profile.name_prefix}{spec.name}_{suffix}"
+            name_id = f"{spec.name}_{profile.suffix}"
             cf.write(f"const FFT_FIR_PROFILE fft_fir_profile_{name_id} = {{\n")
             cf.write(f"    .fs_out_hz = UINT32_C({int(spec.fs_out)}),\n")
             cf.write(f"    .passband_hz = UINT32_C({int(spec.f_pass)}),\n")
             cf.write(f"    .stopband_hz = UINT32_C({int(spec.f_stop)}),\n")
             cf.write(f"    .head_fft_len = UINT16_C({profile.head_fft_len}),\n")
-            cf.write(f"    .head_block_len = UINT16_C({profile.head_block_len}),\n")
-            cf.write(f"    .head_parts = UINT16_C({profile.head_parts}),\n")
             cf.write(f"    .tail_fft_len = UINT16_C({profile.tail_fft_len}),\n")
             cf.write(f"    .tail_block_len = UINT16_C({profile.tail_block_len}),\n")
             cf.write(f"    .tail_parts = UINT16_C({profile.tail_parts}),\n")
             cf.write(f"    .up_ratio = UINT16_C({spec.up_ratio}),\n")
-            cf.write(f"    .phase_len = UINT16_C({phase_len}),\n")
-            cf.write(f"    .input_len = UINT16_C({input_len}),\n")
-            cf.write(f"    .taps = UINT16_C({taps_count}),\n")
+            cf.write(f"    .phase_len = UINT16_C({profile.phase_len}),\n")
+            cf.write(f"    .input_len = UINT16_C({profile.input_len}),\n")
+            cf.write(f"    .taps = UINT16_C({profile.taps_count}),\n")
             cf.write(f"    .dc_gain = {profile.dc_gain:.9e}f,\n")
             cf.write(f"    .gain_ratio = {profile.gain_ratio:.9e}f,\n")
             cf.write(f"    .h_head_fft = fft_fir_head_{name_id},\n")
-            cf.write(f"    .h_tail_fft = fft_fir_tail_{name_id},\n")
-            cf.write("};\n\n")
-
-        for poly in poly_profiles:
-            spec = poly.spec
-            suffix = poly.suffix
-            taps_count = poly.taps_count
-            phase_len = poly.phase_len
-            name_id = f"core1_poly_{spec.name}_{suffix}"
-            cf.write(f"const CORE1_POLY_PROFILE {name_id} = {{\n")
-            cf.write(f"    .fs_out_hz = UINT32_C({int(spec.fs_out)}),\n")
-            cf.write(f"    .passband_hz = UINT32_C({int(spec.f_pass)}),\n")
-            cf.write(f"    .stopband_hz = UINT32_C({int(spec.f_stop)}),\n")
-            cf.write(f"    .up_ratio = UINT16_C({spec.up_ratio}),\n")
-            cf.write(f"    .taps = UINT16_C({taps_count}),\n")
-            cf.write(f"    .phase_len = UINT16_C({phase_len}),\n")
-            cf.write(f"    .dc_gain = {poly.dc_gain:.9e}f,\n")
-            cf.write(f"    .gain_ratio = {poly.gain_ratio:.9e}f,\n")
-            cf.write(f"    .even_taps = {name_id}_even,\n")
-            cf.write(f"    .odd_taps = {name_id}_odd,\n")
+            if profile.tail_parts > 0:
+                cf.write(f"    .h_tail_fft = fft_fir_tail_{name_id},\n")
+            else:
+                cf.write("    .h_tail_fft = nullptr,\n")
             cf.write("};\n\n")
 
 
