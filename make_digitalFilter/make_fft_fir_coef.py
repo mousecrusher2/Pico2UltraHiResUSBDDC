@@ -18,43 +18,11 @@ type FloatArray = npt.NDArray[np.float64]
 type Float32Array = npt.NDArray[np.float32]
 
 
-# Block partition presets for FFT convolution (phase taps are processed in blocks).
-# head: the first head_block_len taps of each phase, convolved every input block
-#       (one input block = head_block_len samples).
-# tail: the remaining taps, convolved once every tail_block_len input samples.
-#       The firmware adds the tail result to the output (tail_block_len -
-#       head_block_len) samples late, so the tail taps are placed that much earlier
-#       (see build_head_tail_fft). This needs
-#       head_block_len <= tail_block_len <= 2 * head_block_len and
-#       tail_block_len to be a multiple of head_block_len.
-@dataclass(frozen=True)
-class BlockConfig:
-    head_block_len: int
-    tail_block_len: int
-    max_tail_parts: int
-
-    def __post_init__(self) -> None:
-        head = self.head_block_len
-        tail = self.tail_block_len
-        if tail % head != 0 or not (head <= tail <= 2 * head):
-            raise ValueError("tail_block_len must be head_block_len or twice it")
-        if self.max_tail_parts < 1:
-            raise ValueError("max_tail_parts must be positive")
-
-    def tail_lead(self) -> int:
-        # How far the tail result is added late (in input samples)
-        return self.tail_block_len - self.head_block_len
-
-    def max_phase_len(self) -> int:
-        # The tail covers taps [head_block_len, phase_len) placed at
-        # [head_block_len - tail_lead, ...), within max_tail_parts blocks
-        return self.tail_block_len * self.max_tail_parts + self.tail_lead()
-
-
-# u>=4 style filters: long phase, split 128 head + one 256 tail block
-BLOCK_LARGE = BlockConfig(head_block_len=128, tail_block_len=256, max_tail_parts=1)
-# u==2 style filters: short phase, split 64 head + up to two 64 tail blocks
-BLOCK_SMALL = BlockConfig(head_block_len=64, tail_block_len=64, max_tail_parts=2)
+# Input samples per block. Each phase is convolved by overlap-add with one FFT
+# of FFT_LEN = 2 * BLOCK_LEN points, so a phase can have at most BLOCK_LEN taps.
+# A longer filter needs a larger BLOCK_LEN (more latency and larger buffers).
+BLOCK_LEN = 128
+FFT_LEN = 2 * BLOCK_LEN
 
 # Default passband edge and stopband attenuation target
 DEFAULT_PASS_HZ = 20000.0
@@ -67,7 +35,7 @@ FREQZ_POINTS = 65536
 # search starts below the Kaiser estimate and grows the count from there.
 REMEZ_TAP_FACTOR = 0.60
 REMEZ_TAP_STEP_RATIO = 1.08
-REMEZ_MAX_PASS_RIPPLE_DB = 0.05
+MAX_PASS_RIPPLE_DB = 0.05
 
 
 @dataclass(frozen=True)
@@ -76,7 +44,6 @@ class Spec:
     up_ratio: int
     f_stop: float
     f_pass: float = DEFAULT_PASS_HZ
-    block: BlockConfig = BLOCK_LARGE
     atten_db: float = DEFAULT_ATTEN_DB
 
     @property
@@ -84,34 +51,17 @@ class Spec:
         fs_in = round(self.fs_out / self.up_ratio)
         return f"in{fs_in}_to_{int(self.fs_out)}_u{self.up_ratio}"
 
-    @property
-    def head_block_len(self) -> int:
-        return self.block.head_block_len
-
-    @property
-    def tail_block_len(self) -> int:
-        return self.block.tail_block_len
-
-    @property
-    def max_tail_parts(self) -> int:
-        return self.block.max_tail_parts
-
 
 @dataclass(frozen=True, eq=False)
 class FftProfile:
     spec: Spec
-    taps: FloatArray
-    head_fft_len: int
-    head_block_len: int
-    tail_fft_len: int
-    tail_block_len: int
-    tail_parts: int
+    # Impulse response with the float32 coefficients (see implemented_taps)
+    implemented_taps: FloatArray
     taps_count: int
     phase_len: int
-    input_len: int
+    # Measured with the float32 coefficients
     stop_att: float
-    head_h_fft: Float32Array
-    tail_h_fft: Float32Array
+    h_fft: Float32Array
     dc_gain: float
     gain_ratio: float
 
@@ -126,7 +76,8 @@ class PlotGroup:
     taps: FloatArray
 
 
-# Core0 upsampling filters for the USB input rates (44.1/48/88.2/96 kHz).
+# Core0 upsampling filters from the USB input rates (44.1/48/88.2/96 kHz) to
+# 352.8/384 kHz.
 # The filter name (and thus the exported C symbol fft_fir_profile_<name>,
 # referenced from src/fft_fir_core0.c) is derived from the filter *type* only:
 #   in<fs_in>_to_<fs_out>_u<up_ratio>
@@ -136,16 +87,11 @@ class PlotGroup:
 #   f_stop    : stopband edge [Hz]  (passband edge uses DEFAULT_PASS_HZ)
 #               44.1/48 kHz input: fs_in - DEFAULT_PASS_HZ, so the images of the
 #               passband are fully rejected. 88.2/96 kHz input: fs_in / 2.
-#   block     : BLOCK_LARGE / BLOCK_SMALL (see presets above)
 CORE0_SPECS = [
-    Spec(fs_out=176400.0, up_ratio=4, f_stop=24100.0, block=BLOCK_LARGE),
-    Spec(fs_out=176400.0, up_ratio=2, f_stop=44100.0, block=BLOCK_SMALL),
-    Spec(fs_out=192000.0, up_ratio=4, f_stop=28000.0, block=BLOCK_LARGE),
-    Spec(fs_out=192000.0, up_ratio=2, f_stop=48000.0, block=BLOCK_SMALL),
-    Spec(fs_out=352800.0, up_ratio=8, f_stop=24100.0, block=BLOCK_LARGE),
-    Spec(fs_out=352800.0, up_ratio=4, f_stop=44100.0, block=BLOCK_LARGE),
-    Spec(fs_out=384000.0, up_ratio=8, f_stop=28000.0, block=BLOCK_LARGE),
-    Spec(fs_out=384000.0, up_ratio=4, f_stop=48000.0, block=BLOCK_LARGE),
+    Spec(fs_out=352800.0, up_ratio=8, f_stop=24100.0),
+    Spec(fs_out=352800.0, up_ratio=4, f_stop=44100.0),
+    Spec(fs_out=384000.0, up_ratio=8, f_stop=28000.0),
+    Spec(fs_out=384000.0, up_ratio=4, f_stop=48000.0),
 ]
 
 
@@ -155,7 +101,9 @@ def align_to_multiple(value: int, step: int) -> int:
     return value + (step - (value % step))
 
 
-def measure_stop_atten_db(taps: FloatArray, fs_out: float, f_stop: float) -> float:
+# Band edges are measured exactly: an equiripple design reaches its ripple at
+# the band edges themselves, so nothing past an edge is skipped.
+def stop_atten_db(taps: FloatArray, fs_out: float, f_stop: float) -> float:
     w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=fs_out)
     stop_mask = w >= f_stop
     if not np.any(stop_mask):
@@ -165,6 +113,16 @@ def measure_stop_atten_db(taps: FloatArray, fs_out: float, f_stop: float) -> flo
     if stop_mag <= 0:
         return 999.0
     return float(20.0 * np.log10(dc_gain / stop_mag))
+
+
+def pass_ripple_db(taps: FloatArray, fs_out: float, f_pass: float) -> float:
+    w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=fs_out)
+    pass_mask = w <= f_pass
+    dc_gain = abs(np.sum(taps))
+    if dc_gain <= 0:
+        return 999.0
+    gain_db = 20.0 * np.log10(np.maximum(np.abs(h[pass_mask]) / dc_gain, 1e-12))
+    return float(np.max(np.abs(gain_db)))
 
 
 def find_half_gain_freq_db(
@@ -188,63 +146,40 @@ def find_half_gain_freq_db(
     return float(wm[i - 1] + frac * (wm[i] - wm[i - 1]))
 
 
-def remez_guard_hz(fs_out: float, taps_count: int, band_span: float) -> float:
-    # For an equiripple design the band-edge sample sits at half gain and the
-    # true ripple floor is only reached at the first extremum inside the band.
-    # Skip min(one ripple period, 10% of the band span) past the edge.
-    period = (fs_out / 2.0) / max(taps_count, 1)
-    return max(0.0, min(0.1 * band_span, period))
-
-
-def remez_stop_atten_db(
-    taps: FloatArray, fs_out: float, f_stop: float, taps_count: int
-) -> float:
-    w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=fs_out)
-    span = fs_out / 2.0 - f_stop
-    mask = w >= f_stop + remez_guard_hz(fs_out, taps_count, max(span, 0.0))
-    if not np.any(mask):
-        mask = w >= f_stop
-    if not np.any(mask):
-        return 0.0
-    stop_mag = np.max(np.abs(h[mask]))
-    dc_gain = abs(np.sum(taps))
-    if stop_mag <= 0 or dc_gain <= 0:
-        return 999.0
-    return float(20.0 * np.log10(dc_gain / stop_mag))
-
-
-def remez_pass_ripple_db(
-    taps: FloatArray, fs_out: float, f_pass: float, taps_count: int
-) -> float:
-    w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=fs_out)
-    mask = (w >= 0.0) & (w <= f_pass - remez_guard_hz(fs_out, taps_count, f_pass))
-    if not np.any(mask):
-        mask = (w >= 0.0) & (w <= f_pass)
-    if not np.any(mask):
-        return 0.0
-    dc_gain = abs(np.sum(taps))
-    if dc_gain <= 0:
-        return 999.0
-    return float(
-        np.max(np.abs(20.0 * np.log10(np.maximum(np.abs(h[mask]) / dc_gain, 1e-12))))
+def measure_implemented(taps: FloatArray, spec: Spec) -> tuple[float, float]:
+    # Stop attenuation and passband ripple of the filter the firmware applies,
+    # i.e. with the float32 FFT coefficients, not the float64 design
+    implemented = implemented_taps(build_phase_fft(taps, spec.up_ratio))
+    return (
+        stop_atten_db(implemented, spec.fs_out, spec.f_stop),
+        pass_ripple_db(implemented, spec.fs_out, spec.f_pass),
     )
 
 
-def remez_design(
-    fs_out: float,
-    f_pass: float,
-    f_stop: float,
-    up_ratio: int,
-    atten_db: float,
-    max_taps: int,
-) -> tuple[FloatArray, float] | None:
+def meets_spec(stop_att: float, ripple_db: float, spec: Spec) -> bool:
+    return stop_att >= spec.atten_db and ripple_db <= MAX_PASS_RIPPLE_DB
+
+
+def next_taps_count(taps_count: int, up_ratio: int) -> int:
+    next_count = int(
+        np.ceil(max(taps_count + up_ratio, taps_count * REMEZ_TAP_STEP_RATIO))
+    )
+    return align_to_multiple(next_count, up_ratio)
+
+
+def remez_design(spec: Spec, max_taps: int) -> tuple[FloatArray, float] | None:
     # Parks-McClellan optimal design: band edges are taken from the spec
     # exactly, so the transition band lands where it was configured.
     # Passband/stopband deviations are weighted equally (delta_p = delta_s),
     # which minimizes the required tap count.
-    width = f_stop - f_pass
-    norm_width = width / (fs_out / 2.0)
-    kaiser_taps, _ = signal.kaiserord(atten_db, norm_width)
+    fs_out, f_pass, f_stop, up_ratio = (
+        spec.fs_out,
+        spec.f_pass,
+        spec.f_stop,
+        spec.up_ratio,
+    )
+    norm_width = (f_stop - f_pass) / (fs_out / 2.0)
+    kaiser_taps, _ = signal.kaiserord(spec.atten_db, norm_width)
     start = align_to_multiple(max(2, round(REMEZ_TAP_FACTOR * kaiser_taps)), up_ratio)
     start = max(2 * up_ratio, min(start, max_taps))
     bands = [0.0, f_pass, f_stop, fs_out / 2.0]
@@ -254,19 +189,14 @@ def remez_design(
             taps = signal.remez(taps_count, bands, [1.0, 0.0], fs=fs_out)
         except ValueError:
             # remez failed to converge; retry with more taps.
-            next_count = int(
-                np.ceil(max(taps_count + up_ratio, taps_count * REMEZ_TAP_STEP_RATIO))
-            )
-            taps_count = align_to_multiple(next_count, up_ratio)
+            taps_count = next_taps_count(taps_count, up_ratio)
             continue
-        stop_att = remez_stop_atten_db(taps, fs_out, f_stop, taps_count)
-        ripple_db = remez_pass_ripple_db(taps, fs_out, f_pass, taps_count)
-        if stop_att >= atten_db and ripple_db <= REMEZ_MAX_PASS_RIPPLE_DB:
+        # Scale so that the DC gain is up_ratio (each phase has unity DC gain).
+        taps = taps * up_ratio
+        stop_att, ripple_db = measure_implemented(taps, spec)
+        if meets_spec(stop_att, ripple_db, spec):
             return taps, stop_att
-        next_count = int(
-            np.ceil(max(taps_count + up_ratio, taps_count * REMEZ_TAP_STEP_RATIO))
-        )
-        taps_count = align_to_multiple(next_count, up_ratio)
+        taps_count = next_taps_count(taps_count, up_ratio)
     return None
 
 
@@ -298,144 +228,89 @@ def prewarp_firwin(
     return taps
 
 
-def window_design(
-    fs_out: float,
-    f_pass: float,
-    f_stop: float,
-    up_ratio: int,
-    atten_db: float,
-    max_taps: int,
-) -> tuple[FloatArray, float] | None:
+def window_design(spec: Spec, max_taps: int) -> tuple[FloatArray, float] | None:
     # Fallback design path: Kaiser window method with pre-warped cutoff,
     # scanning the tap count up to the block-length budget.
-    width = f_stop - f_pass
-    norm_width = width / (fs_out / 2.0)
-    taps_guess, beta = signal.kaiserord(atten_db, norm_width)
+    fs_out, f_pass, f_stop, up_ratio = (
+        spec.fs_out,
+        spec.f_pass,
+        spec.f_stop,
+        spec.up_ratio,
+    )
+    norm_width = (f_stop - f_pass) / (fs_out / 2.0)
+    taps_guess, beta = signal.kaiserord(spec.atten_db, norm_width)
     taps_guess = align_to_multiple(max(2, int(taps_guess)), up_ratio)
     taps_guess = min(taps_guess, max_taps)
 
-    best: tuple[FloatArray, float] | None = None
     for taps_count in range(taps_guess, max_taps + 1, up_ratio):
-        taps = prewarp_firwin(taps_count, fs_out, f_pass, f_stop, beta)
-        taps = taps * up_ratio
-        stop_att = measure_stop_atten_db(taps, fs_out, f_stop)
-        if best is None or stop_att > best[1]:
-            best = (taps, stop_att)
-        if stop_att >= atten_db:
+        taps = prewarp_firwin(taps_count, fs_out, f_pass, f_stop, beta) * up_ratio
+        stop_att, ripple_db = measure_implemented(taps, spec)
+        if meets_spec(stop_att, ripple_db, spec):
             return taps, stop_att
-
-    return best
-
-
-def design_lowpass(
-    fs_out: float,
-    f_pass: float,
-    f_stop: float,
-    up_ratio: int,
-    atten_db: float,
-    max_taps: int,
-) -> tuple[FloatArray, float] | None:
-    result = remez_design(fs_out, f_pass, f_stop, up_ratio, atten_db, max_taps)
-    if result is not None:
-        taps, stop_att = result
-        # Scale so that the DC gain is up_ratio (same convention as firwin-based path).
-        return taps * up_ratio, stop_att
-
-    return window_design(fs_out, f_pass, f_stop, up_ratio, atten_db, max_taps)
+    return None
 
 
 def design_filter(spec: Spec) -> tuple[FloatArray, float] | None:
-    max_taps = spec.up_ratio * spec.block.max_phase_len()
-    return design_lowpass(
-        spec.fs_out, spec.f_pass, spec.f_stop, spec.up_ratio, spec.atten_db, max_taps
-    )
+    # Each phase has to fit in one FFT (see BLOCK_LEN)
+    max_taps = spec.up_ratio * BLOCK_LEN
+    result = remez_design(spec, max_taps)
+    if result is None:
+        result = window_design(spec, max_taps)
+    return result
 
 
-def pack_rfft(
-    H: npt.NDArray[np.complex64 | np.complex128], fft_len: int
-) -> Float32Array:
-    packed = np.zeros(fft_len, dtype=np.float32)
-    packed[0] = H[0].real.astype(np.float32)
-    packed[1] = H[-1].real.astype(np.float32)
-    half = fft_len // 2
-    for k in range(1, half):
-        packed[2 * k] = H[k].real.astype(np.float32)
-        packed[2 * k + 1] = H[k].imag.astype(np.float32)
+def pack_rfft(spectrum: npt.NDArray[np.complex128]) -> Float32Array:
+    # The layout of arm_rfft_fast_f32: Re[0], Re[N/2], then Re[k], Im[k] for
+    # k = 1 .. N/2 - 1
+    half = spectrum.shape[0] - 1
+    packed = np.zeros(2 * half, dtype=np.float32)
+    packed[0] = spectrum[0].real
+    packed[1] = spectrum[half].real
+    packed[2::2] = spectrum[1:half].real
+    packed[3::2] = spectrum[1:half].imag
     return packed
 
 
-def build_partition_fft(
-    phase_taps: FloatArray | Float32Array, block_len: int, fft_len: int
-) -> tuple[Float32Array, int]:
-    parts = int(np.ceil(phase_taps.shape[0] / block_len))
-    if parts <= 0:
-        parts = 1
-    h_fft = np.zeros((parts, fft_len), dtype=np.float32)
-    for part in range(parts):
-        start = part * block_len
-        end = min(start + block_len, phase_taps.shape[0])
-        padded = np.zeros(fft_len, dtype=np.float32)
-        if end > start:
-            padded[: end - start] = phase_taps[start:end].astype(np.float32)
-        H = np.fft.rfft(padded)
-        h_fft[part, :] = pack_rfft(H, fft_len)
-    return h_fft, parts
-
-
-def build_head_tail_fft(
-    taps: FloatArray, up_ratio: int, block: BlockConfig
-) -> tuple[Float32Array, Float32Array, int]:
-    head_block_len = block.head_block_len
-    tail_block_len = block.tail_block_len
-    phase_len = taps.shape[0] // up_ratio
-    if phase_len <= 0:
-        raise ValueError("phase length must be positive")
-    if phase_len > block.max_phase_len():
-        raise ValueError("phase length exceeds the block configuration")
-    tail_len = max(0, phase_len - head_block_len)
-    # Tail tap i (i >= head_block_len) goes to index i - tail_lead
-    tail_pad = head_block_len - block.tail_lead()
-    tail_parts = (
-        int(np.ceil((tail_pad + tail_len) / tail_block_len)) if tail_len > 0 else 0
+def unpack_rfft(packed: Float32Array) -> npt.NDArray[np.complex128]:
+    # Inverse of pack_rfft
+    half = packed.shape[0] // 2
+    spectrum = np.zeros(half + 1, dtype=np.complex128)
+    spectrum[0] = packed[0]
+    spectrum[half] = packed[1]
+    spectrum[1:half] = packed[2::2].astype(np.float64) + 1j * packed[3::2].astype(
+        np.float64
     )
+    return spectrum
 
-    head_fft_len = head_block_len * 2
-    tail_fft_len = tail_block_len * 2
-    head_h_fft = np.zeros((up_ratio, head_fft_len), dtype=np.float32)
-    tail_h_fft = np.zeros((up_ratio, tail_parts, tail_fft_len), dtype=np.float32)
 
+def build_phase_fft(taps: FloatArray, up_ratio: int) -> Float32Array:
+    # Each phase's taps zero-padded to FFT_LEN and transformed. The FFT is
+    # computed in float64 and rounded to float32 only once at the end.
+    phase_len = taps.shape[0] // up_ratio
+    if taps.shape[0] % up_ratio != 0 or not 0 < phase_len <= BLOCK_LEN:
+        raise ValueError("each phase must have 1 to BLOCK_LEN taps")
+    h_fft = np.zeros((up_ratio, FFT_LEN), dtype=np.float32)
     for phase in range(up_ratio):
-        phase_taps = taps[phase::up_ratio]
-        if phase_taps.shape[0] != phase_len:
-            raise ValueError("phase length mismatch")
-        head_taps = phase_taps[:head_block_len]
-        head_part, _ = build_partition_fft(head_taps, head_block_len, head_fft_len)
-        head_h_fft[phase, :] = head_part[0]
-
-        if tail_len > 0:
-            tail_taps = phase_taps[head_block_len:]
-            if tail_taps.shape[0] != tail_len:
-                raise ValueError("tail length mismatch")
-            padded_tail_taps = np.concatenate(
-                [
-                    np.zeros(tail_pad, dtype=np.float32),
-                    tail_taps.astype(np.float32),
-                ]
-            )
-            tail_part, parts = build_partition_fft(
-                padded_tail_taps, tail_block_len, tail_fft_len
-            )
-            if parts != tail_parts:
-                raise ValueError("tail parts mismatch")
-            tail_h_fft[phase, :, :] = tail_part
-
-    return head_h_fft, tail_h_fft, tail_parts
+        padded = np.zeros(FFT_LEN)
+        padded[:phase_len] = taps[phase::up_ratio]
+        h_fft[phase] = pack_rfft(np.fft.rfft(padded))
+    return h_fft
 
 
-def calc_dc_gain(head_h_fft: Float32Array, tail_h_fft: Float32Array) -> float:
-    head_dc = head_h_fft[:, 0]
-    tail_dc = np.sum(tail_h_fft[:, :, 0], axis=1)
-    return float(np.mean(head_dc + tail_dc))
+def implemented_taps(h_fft: Float32Array) -> FloatArray:
+    # The impulse response the firmware applies: the float32 spectra transformed
+    # back in float64. Rounding the spectra to float32 spreads small errors over
+    # the whole FFT length, so each phase keeps all FFT_LEN samples.
+    up_ratio = h_fft.shape[0]
+    taps = np.zeros(up_ratio * FFT_LEN)
+    for phase in range(up_ratio):
+        taps[phase::up_ratio] = np.fft.irfft(unpack_rfft(h_fft[phase]), FFT_LEN)
+    return taps
+
+
+def calc_dc_gain(h_fft: Float32Array) -> float:
+    # Average DC gain of the phases (bin 0 of each spectrum)
+    return float(np.mean(h_fft[:, 0]))
 
 
 def format_c_array(
@@ -450,46 +325,31 @@ def format_c_array(
     return ",\n".join(lines)
 
 
-def add_profiles(
-    specs: list[Spec], profiles: list[FftProfile], maxima: dict[str, int]
-) -> None:
+def add_profiles(specs: list[Spec]) -> list[FftProfile]:
+    profiles = []
     for spec in specs:
         result = design_filter(spec)
         if result is None:
-            raise RuntimeError(f"Failed to design filter for {spec.name}")
+            raise RuntimeError(
+                f"{spec.name}: {spec.atten_db} dB is not reached with float32 "
+                f"coefficients within {BLOCK_LEN} taps per phase"
+            )
         taps, stop_att = result
-        taps_count = taps.shape[0]
-        if taps_count % spec.up_ratio != 0:
-            raise RuntimeError("tap count not divisible by up_ratio")
-        phase_len = taps_count // spec.up_ratio
-        head_h_fft, tail_h_fft, tail_parts = build_head_tail_fft(
-            taps, spec.up_ratio, spec.block
-        )
-        dc_gain = calc_dc_gain(head_h_fft, tail_h_fft)
-        gain_ratio = 1.0 / dc_gain if abs(dc_gain) > 1e-9 else 1.0
+        h_fft = build_phase_fft(taps, spec.up_ratio)
+        dc_gain = calc_dc_gain(h_fft)
         profiles.append(
             FftProfile(
                 spec=spec,
-                taps=taps,
-                head_fft_len=spec.head_block_len * 2,
-                head_block_len=spec.head_block_len,
-                tail_fft_len=spec.tail_block_len * 2,
-                tail_block_len=spec.tail_block_len,
-                tail_parts=tail_parts,
-                taps_count=taps_count,
-                phase_len=phase_len,
-                input_len=spec.head_block_len,
+                implemented_taps=implemented_taps(h_fft),
+                taps_count=taps.shape[0],
+                phase_len=taps.shape[0] // spec.up_ratio,
                 stop_att=stop_att,
-                head_h_fft=head_h_fft,
-                tail_h_fft=tail_h_fft,
+                h_fft=h_fft,
                 dc_gain=dc_gain,
-                gain_ratio=gain_ratio,
+                gain_ratio=1.0 / dc_gain if abs(dc_gain) > 1e-9 else 1.0,
             )
         )
-        maxima["up_ratio"] = max(maxima["up_ratio"], spec.up_ratio)
-        maxima["tail_parts"] = max(maxima["tail_parts"], tail_parts)
-        maxima["head_block_len"] = max(maxima["head_block_len"], spec.head_block_len)
-        maxima["tail_block_len"] = max(maxima["tail_block_len"], spec.tail_block_len)
+    return profiles
 
 
 # ---------------------------------------------------------------------------
@@ -504,7 +364,7 @@ def collect_plot_groups(profiles: list[FftProfile]) -> list[PlotGroup]:
             fs_out=p.spec.fs_out,
             f_pass=p.spec.f_pass,
             f_stop=p.spec.f_stop,
-            taps=p.taps,
+            taps=p.implemented_taps,
         )
         for p in profiles
     ]
@@ -651,7 +511,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="append",
         default=[],
         metavar="SUBSTR",
-        help="only plot filters whose name contains SUBSTR (repeatable, e.g. --filter out176400)",
+        help="only plot filters whose name contains SUBSTR (repeatable, e.g. --filter to_352800)",
     )
     return parser.parse_args(argv)
 
@@ -664,39 +524,22 @@ def main(argv: list[str] | None = None) -> None:
     header_path = out_dir / "fft_fir_coef.h"
     source_path = out_dir / "fft_fir_coef.c"
 
-    profiles: list[FftProfile] = []
-    maxima = {
-        "up_ratio": 0,
-        "head_block_len": 0,
-        "tail_block_len": 0,
-        "tail_parts": 0,
-    }
-
-    add_profiles(CORE0_SPECS, profiles, maxima)
+    profiles = add_profiles(CORE0_SPECS)
 
     if not args.plot_only:
-        write_coefficient_files(header_path, source_path, profiles, maxima)
+        write_coefficient_files(header_path, source_path, profiles)
 
     if args.plot or args.save_fig or args.save_csv:
         plot_filters(profiles, args)
 
 
-def used_fft_lens(profiles: list[FftProfile]) -> list[int]:
-    # FFT lengths the firmware initializes: head always, tail only when it has parts
-    lens = {profile.head_fft_len for profile in profiles}
-    lens |= {profile.tail_fft_len for profile in profiles if profile.tail_parts > 0}
-    for n in lens:
-        if n <= 0 or (n & (n - 1)) != 0:
-            raise ValueError(f"FFT length {n} must be a power of two")
-    return sorted(lens)
-
-
 def write_coefficient_files(
-    header_path: Path,
-    source_path: Path,
-    profiles: list[FftProfile],
-    maxima: dict[str, int],
+    header_path: Path, source_path: Path, profiles: list[FftProfile]
 ) -> None:
+    if FFT_LEN & (FFT_LEN - 1) != 0:
+        raise ValueError(f"FFT length {FFT_LEN} must be a power of two")
+    max_up_ratio = max(profile.spec.up_ratio for profile in profiles)
+
     with header_path.open("w", encoding="utf-8", newline="\n") as hf:
         hf.write("/*\n")
         hf.write(" * Auto-generated by make_digitalFilter/make_fft_fir_coef.py\n")
@@ -704,72 +547,46 @@ def write_coefficient_files(
         hf.write("#ifndef FFT_FIR_COEF_H_\n")
         hf.write("#define FFT_FIR_COEF_H_\n\n")
         hf.write("#include <stdint.h>\n\n")
+        hf.write("// 1ブロックの入力の長さ 位相ごとのタップはこれ以下\n")
         hf.write(
-            "static constexpr uint32_t FFT_FIR_MAX_INPUT = "
-            f"UINT32_C({maxima['head_block_len']});\n"
+            f"static constexpr uint32_t FFT_FIR_BLOCK_LEN = UINT32_C({BLOCK_LEN});\n"
         )
+        hf.write("// FFTの長さ(2のべき乗)\n")
         hf.write(
-            "static constexpr uint32_t FFT_FIR_TAIL_BLOCK_LEN = "
-            f"UINT32_C({maxima['tail_block_len']});\n"
-        )
-        hf.write(
-            "static constexpr uint32_t FFT_FIR_TAIL_FFT_LEN = "
-            "FFT_FIR_TAIL_BLOCK_LEN * UINT32_C(2);\n"
-        )
-        hf.write(
-            "static constexpr uint32_t FFT_FIR_MAX_TAIL_PARTS = "
-            f"UINT32_C({max(1, maxima['tail_parts'])});\n"
-        )
-        hf.write(
-            "static constexpr uint32_t FFT_FIR_MAX_FFT_LEN = "
-            f"UINT32_C({2 * max(maxima['head_block_len'], maxima['tail_block_len'])});\n"
+            "static constexpr uint32_t FFT_FIR_FFT_LEN = "
+            "FFT_FIR_BLOCK_LEN * UINT32_C(2);\n"
         )
         hf.write(
             "static constexpr uint32_t FFT_FIR_MAX_UP_RATIO = "
-            f"UINT32_C({maxima['up_ratio']});\n"
+            f"UINT32_C({max_up_ratio});\n"
         )
         hf.write(
             "static constexpr uint32_t FFT_FIR_MAX_OUTPUT = "
-            "FFT_FIR_MAX_INPUT * FFT_FIR_MAX_UP_RATIO;\n"
-        )
-        hf.write("// プロファイルが使うFFTの長さ(2のべき乗)の論理和\n")
-        hf.write(
-            "static constexpr uint32_t FFT_FIR_USED_FFT_LENS = "
-            + " | ".join(f"UINT32_C({n})" for n in used_fft_lens(profiles))
-            + ";\n\n"
+            "FFT_FIR_BLOCK_LEN * FFT_FIR_MAX_UP_RATIO;\n\n"
         )
         hf.write("typedef struct\n{\n")
         hf.write("    uint32_t fs_out_hz;\n")
         hf.write("    uint32_t passband_hz;\n")
         hf.write("    uint32_t stopband_hz;\n")
-        hf.write("    uint16_t head_fft_len;\n")
-        hf.write("    uint16_t tail_fft_len;\n")
-        hf.write("    uint16_t tail_block_len;\n")
-        hf.write("    uint16_t tail_parts;\n")
         hf.write("    uint16_t up_ratio;\n")
         hf.write("    uint16_t phase_len;\n")
-        hf.write("    uint16_t input_len;\n")
         hf.write("    uint16_t taps;\n")
         hf.write("    float dc_gain;\n")
         hf.write("    float gain_ratio;\n")
         hf.write(
-            "    // 位相ごとのタップの先頭input_len個(head)と残り(tail)を0で埋めてFFTし、"
+            "    // 位相ごとのタップを0で埋めてFFT_FIR_FFT_LENの長さにしてFFTし、"
             "arm_rfft_fast_f32の出力と同じ形式で並べたもの\n"
         )
-        hf.write("    const float *h_head_fft;\n")
-        hf.write("    // tail_partsが0のときはnullptr\n")
-        hf.write("    const float *h_tail_fft;\n")
+        hf.write("    const float *h_fft;\n")
         hf.write("} FFT_FIR_PROFILE;\n\n")
 
         for profile in profiles:
-            name_id = profile.spec.name
-            hf.write(f"extern const float fft_fir_head_{name_id}[];\n")
-            if profile.tail_parts > 0:
-                hf.write(f"extern const float fft_fir_tail_{name_id}[];\n")
+            hf.write(f"extern const float fft_fir_h_{profile.spec.name}[];\n")
         hf.write("\n")
         for profile in profiles:
-            name_id = profile.spec.name
-            hf.write(f"extern const FFT_FIR_PROFILE fft_fir_profile_{name_id};\n")
+            hf.write(
+                f"extern const FFT_FIR_PROFILE fft_fir_profile_{profile.spec.name};\n"
+            )
         hf.write("\n#endif\n")
 
     with source_path.open("w", encoding="utf-8", newline="\n") as cf:
@@ -780,17 +597,13 @@ def write_coefficient_files(
         for profile in profiles:
             name_id = profile.spec.name
             cf.write(
-                f"/* {name_id}: taps={profile.taps_count}, phase_len={profile.phase_len}, "
-                f"head_block={profile.head_block_len}, tail_block={profile.tail_block_len}, "
-                f"tail_parts={profile.tail_parts}, stop_att={profile.stop_att:.2f} dB */\n"
+                f"/* {name_id}: taps={profile.taps_count}, "
+                f"phase_len={profile.phase_len}, "
+                f"stop_att={profile.stop_att:.2f} dB (float32 coefficients) */\n"
             )
-            cf.write(f"const float fft_fir_head_{name_id}[] = {{\n")
-            cf.write(format_c_array(profile.head_h_fft))
+            cf.write(f"const float fft_fir_h_{name_id}[] = {{\n")
+            cf.write(format_c_array(profile.h_fft))
             cf.write("\n};\n\n")
-            if profile.tail_parts > 0:
-                cf.write(f"const float fft_fir_tail_{name_id}[] = {{\n")
-                cf.write(format_c_array(profile.tail_h_fft))
-                cf.write("\n};\n\n")
 
         for profile in profiles:
             spec = profile.spec
@@ -799,21 +612,12 @@ def write_coefficient_files(
             cf.write(f"    .fs_out_hz = UINT32_C({int(spec.fs_out)}),\n")
             cf.write(f"    .passband_hz = UINT32_C({int(spec.f_pass)}),\n")
             cf.write(f"    .stopband_hz = UINT32_C({int(spec.f_stop)}),\n")
-            cf.write(f"    .head_fft_len = UINT16_C({profile.head_fft_len}),\n")
-            cf.write(f"    .tail_fft_len = UINT16_C({profile.tail_fft_len}),\n")
-            cf.write(f"    .tail_block_len = UINT16_C({profile.tail_block_len}),\n")
-            cf.write(f"    .tail_parts = UINT16_C({profile.tail_parts}),\n")
             cf.write(f"    .up_ratio = UINT16_C({spec.up_ratio}),\n")
             cf.write(f"    .phase_len = UINT16_C({profile.phase_len}),\n")
-            cf.write(f"    .input_len = UINT16_C({profile.input_len}),\n")
             cf.write(f"    .taps = UINT16_C({profile.taps_count}),\n")
             cf.write(f"    .dc_gain = {profile.dc_gain:.9e}f,\n")
             cf.write(f"    .gain_ratio = {profile.gain_ratio:.9e}f,\n")
-            cf.write(f"    .h_head_fft = fft_fir_head_{name_id},\n")
-            if profile.tail_parts > 0:
-                cf.write(f"    .h_tail_fft = fft_fir_tail_{name_id},\n")
-            else:
-                cf.write("    .h_tail_fft = nullptr,\n")
+            cf.write(f"    .h_fft = fft_fir_h_{name_id},\n")
             cf.write("};\n\n")
 
 

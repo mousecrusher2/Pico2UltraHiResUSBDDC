@@ -33,18 +33,13 @@ static inline int16_t float_to_int16_saturating(float in) {
 
 void ess_dac_i2c_setup(void) {
     uint8_t i2cbuf[2] = {};
-    // KIND_ESS_DACの設定によっては使われない
-    // NOLINTNEXTLINE(clang-analyzer-deadcode.DeadStores)
-    uint32_t output_fs = active_freq * get_ratio_upsampling_core0(active_freq);
 
     if (KIND_ESS_DAC == ES9010K2M) {
-        if (output_fs > UINT32_C(300'000)) {
-            // 内蔵アップサンプリングを使用しない
-            i2cbuf[0] = UINT8_C(0x15); // Register 21
-            i2cbuf[1] = UINT8_C(0x01); // bypass OSF
-            i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
-            sleep_ms(UINT32_C(1));
-        }
+        // 出力は352.8/384kHzなので、内蔵アップサンプリングを使用しない
+        i2cbuf[0] = UINT8_C(0x15); // Register 21
+        i2cbuf[1] = UINT8_C(0x01); // bypass OSF
+        i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
+        sleep_ms(UINT32_C(1));
 
         // DPLL/ASRCバンド幅設定(ジッタが多いので少し広めに)
         i2cbuf[0] = UINT8_C(0x0C); // Register 12
@@ -139,13 +134,11 @@ void ess_dac_i2c_setup(void) {
         i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
         sleep_ms(UINT32_C(1));
 
-        if (output_fs > UINT32_C(300'000)) {
-            // 内蔵アップサンプリングを使用しない
-            i2cbuf[0] = UINT8_C(0x5A); // Register 90: DAC_PATH_CONFIG
-            i2cbuf[1] = UINT8_C(0x03); // bypass FIR2x, FIR4x
-            i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
-            sleep_ms(UINT32_C(1));
-        }
+        // 出力は352.8/384kHzなので、内蔵アップサンプリングを使用しない
+        i2cbuf[0] = UINT8_C(0x5A); // Register 90: DAC_PATH_CONFIG
+        i2cbuf[1] = UINT8_C(0x03); // bypass FIR2x, FIR4x
+        i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
+        sleep_ms(UINT32_C(1));
 
         // チャネル割り当て
         uint8_t first_ch = UINT8_C(0);
@@ -252,13 +245,11 @@ void ess_dac_i2c_setup(void) {
         i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
         sleep_ms(UINT32_C(1));
 
-        if (output_fs > UINT32_C(300'000)) {
-            // 内蔵アップサンプリングを使用しない
-            i2cbuf[0] = UINT8_C(0x5A); // Register 90: DAC_PATH_CONFIG
-            i2cbuf[1] = UINT8_C(0x03); // bypass FIR2x, FIR4x
-            i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
-            sleep_ms(UINT32_C(1));
-        }
+        // 出力は352.8/384kHzなので、内蔵アップサンプリングを使用しない
+        i2cbuf[0] = UINT8_C(0x5A); // Register 90: DAC_PATH_CONFIG
+        i2cbuf[1] = UINT8_C(0x03); // bypass FIR2x, FIR4x
+        i2c_write_blocking(I2C_PORT, I2C_ESS_DAC_ADDR >> UINT8_C(1), i2cbuf, UINT32_C(2), true);
+        sleep_ms(UINT32_C(1));
 
         // チャネル割り当て
         uint8_t first_ch = UINT8_C(0);

@@ -7,50 +7,32 @@
 
 #include <stdint.h>
 
-static constexpr uint32_t FFT_FIR_MAX_INPUT = UINT32_C(128);
-static constexpr uint32_t FFT_FIR_TAIL_BLOCK_LEN = UINT32_C(256);
-static constexpr uint32_t FFT_FIR_TAIL_FFT_LEN = FFT_FIR_TAIL_BLOCK_LEN * UINT32_C(2);
-static constexpr uint32_t FFT_FIR_MAX_TAIL_PARTS = UINT32_C(1);
-static constexpr uint32_t FFT_FIR_MAX_FFT_LEN = UINT32_C(512);
+// 1ブロックの入力の長さ 位相ごとのタップはこれ以下
+static constexpr uint32_t FFT_FIR_BLOCK_LEN = UINT32_C(128);
+// FFTの長さ(2のべき乗)
+static constexpr uint32_t FFT_FIR_FFT_LEN = FFT_FIR_BLOCK_LEN * UINT32_C(2);
 static constexpr uint32_t FFT_FIR_MAX_UP_RATIO = UINT32_C(8);
-static constexpr uint32_t FFT_FIR_MAX_OUTPUT = FFT_FIR_MAX_INPUT * FFT_FIR_MAX_UP_RATIO;
-// プロファイルが使うFFTの長さ(2のべき乗)の論理和
-static constexpr uint32_t FFT_FIR_USED_FFT_LENS = UINT32_C(128) | UINT32_C(256);
+static constexpr uint32_t FFT_FIR_MAX_OUTPUT = FFT_FIR_BLOCK_LEN * FFT_FIR_MAX_UP_RATIO;
 
 typedef struct
 {
     uint32_t fs_out_hz;
     uint32_t passband_hz;
     uint32_t stopband_hz;
-    uint16_t head_fft_len;
-    uint16_t tail_fft_len;
-    uint16_t tail_block_len;
-    uint16_t tail_parts;
     uint16_t up_ratio;
     uint16_t phase_len;
-    uint16_t input_len;
     uint16_t taps;
     float dc_gain;
     float gain_ratio;
-    // 位相ごとのタップの先頭input_len個(head)と残り(tail)を0で埋めてFFTし、arm_rfft_fast_f32の出力と同じ形式で並べたもの
-    const float *h_head_fft;
-    // tail_partsが0のときはnullptr
-    const float *h_tail_fft;
+    // 位相ごとのタップを0で埋めてFFT_FIR_FFT_LENの長さにしてFFTし、arm_rfft_fast_f32の出力と同じ形式で並べたもの
+    const float *h_fft;
 } FFT_FIR_PROFILE;
 
-extern const float fft_fir_head_in44100_to_176400_u4[];
-extern const float fft_fir_head_in88200_to_176400_u2[];
-extern const float fft_fir_head_in48000_to_192000_u4[];
-extern const float fft_fir_head_in96000_to_192000_u2[];
-extern const float fft_fir_head_in44100_to_352800_u8[];
-extern const float fft_fir_head_in88200_to_352800_u4[];
-extern const float fft_fir_head_in48000_to_384000_u8[];
-extern const float fft_fir_head_in96000_to_384000_u4[];
+extern const float fft_fir_h_in44100_to_352800_u8[];
+extern const float fft_fir_h_in88200_to_352800_u4[];
+extern const float fft_fir_h_in48000_to_384000_u8[];
+extern const float fft_fir_h_in96000_to_384000_u4[];
 
-extern const FFT_FIR_PROFILE fft_fir_profile_in44100_to_176400_u4;
-extern const FFT_FIR_PROFILE fft_fir_profile_in88200_to_176400_u2;
-extern const FFT_FIR_PROFILE fft_fir_profile_in48000_to_192000_u4;
-extern const FFT_FIR_PROFILE fft_fir_profile_in96000_to_192000_u2;
 extern const FFT_FIR_PROFILE fft_fir_profile_in44100_to_352800_u8;
 extern const FFT_FIR_PROFILE fft_fir_profile_in88200_to_352800_u4;
 extern const FFT_FIR_PROFILE fft_fir_profile_in48000_to_384000_u8;

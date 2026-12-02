@@ -38,8 +38,6 @@ static constexpr bool I2S_SIDESET_CHANGE = false;
 static constexpr uint32_t I2S_DATA_PIN = UINT32_C(26);
 static constexpr uint32_t I2S_SIDESET_BASE = UINT32_C(27);
 
-// Core0の倍率は44.1/48kHzのときの値(88.2/96kHzは1/2、下限1) 出力は最大384kHz(48kHzの8倍)
-static constexpr uint16_t CORE0_UP_RATIO = UINT16_C(8);
 // クリップを防ぐためのゲイン(フィルタに合わせて調整する)
 static constexpr float DEFAULT_GAIN_RATIO = 0.88F;
 
@@ -63,6 +61,9 @@ static constexpr uint32_t EXT_POWER_ENABLE_PIN = UINT32_C(3);
 static constexpr uint64_t BOOT_WAIT_TIME_US = UINT64_C(50'000);
 
 // User Configurable end ------------------------------------------------------------
+
+// 出力は352.8/384kHzに固定する 44.1/48kHzのときの倍率で、88.2/96kHzはこの半分
+static constexpr uint16_t CORE0_UP_RATIO = UINT16_C(8);
 
 static constexpr uint32_t SYS_CLOCK_KHZ_44K = UINT32_C(336'000);
 static constexpr uint32_t SYS_CLOCK_KHZ_48K = UINT32_C(336'000);
@@ -93,8 +94,6 @@ static constexpr int64_t IDLE_DOWN_DELAY_US = INT64_C(100'000);
 static constexpr uint64_t CORE0_HOUSEKEEPING_US = UINT64_C(500'000);
 
 static constexpr uint32_t AUDIO_INITIAL_FREQ = UINT32_C(44'100);
-
-static_assert(CORE0_UP_RATIO <= UINT16_C(8), "the output is limited to 384kHz");
 
 static constexpr uint32_t DCDC_MODE_PIN = UINT32_C(23);
 static constexpr uint32_t ONBOARD_LED_PIN = UINT32_C(25);
@@ -211,23 +210,15 @@ float_to_int32_saturating_array(const float *input, int32_t *output, uint32_t le
 }
 
 [[nodiscard]] static inline uint16_t get_ratio_upsampling_core0(uint32_t freq) {
-    uint16_t ratio;
     switch (freq) {
         case UINT32_C(96'000):
         case UINT32_C(88'200):
-            ratio = CORE0_UP_RATIO >> UINT16_C(1);
-            break;
+            return CORE0_UP_RATIO >> UINT16_C(1);
         case UINT32_C(48'000):
         case UINT32_C(44'100):
         default:
-            ratio = CORE0_UP_RATIO;
-            break;
+            return CORE0_UP_RATIO;
     }
-
-    if (ratio == UINT16_C(0)) {
-        return UINT16_C(1);
-    }
-    return ratio;
 }
 
 #endif /* COMMON_H_ */
