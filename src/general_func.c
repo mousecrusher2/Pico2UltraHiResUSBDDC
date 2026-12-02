@@ -57,18 +57,11 @@ void renew_clock(bool is_high_power) {
     }
 }
 
-// Idle clock-down (HIGH_POWER mode only):
-//   enter=true  -> switch to LOW_POWER settings (208MHz / V_CORE_LO 1.05V)
-//   enter=false -> restore the real HIGH_POWER settings for the current family
-// The logical power-mode flag (is_high_power_mode) is intentionally NOT
-// touched here, so upsampling ratios are unchanged; this function must only
-// be called when no audio processing is about to run (idle) or synchronously
-// before processing resumes. Like renew_clock(), Core1 must be paused. USB
-// keeps running at all times (clk_usb is independent of sys clock / vreg
-// changes).
+// High Powerモードのアイドル時に、一時的にLow Powerのクロック・電圧設定へ切り替える
+// is_high_power_modeは変更しないため、アップサンプリング倍率は維持される
+// renew_clockと同様、Core1を止めている間に呼ぶ
 void renew_clock_idle_down(bool enter) {
     if (enter) {
-        // Downclock: LP settings regardless of the logical mode.
         switch (active_freq) {
             case UINT32_C(192'000):
             case UINT32_C(96'000):
@@ -89,14 +82,11 @@ void renew_clock_idle_down(bool enter) {
                 break;
         }
     } else {
-        // Restore: use the real power mode (HP path: vreg first, then clock).
         renew_clock(get_is_high_power_mode());
     }
 }
 
-// DACを設定するためのI2C
 void setup_I2C(void) {
-    // run at 100kHz.
     i2c_init(I2C_PORT, UINT32_C(104'000));
     gpio_set_function(I2C_SDA, GPIO_FUNC_I2C);
     gpio_set_function(I2C_SCL, GPIO_FUNC_I2C);

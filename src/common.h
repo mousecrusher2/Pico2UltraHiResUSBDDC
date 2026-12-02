@@ -35,7 +35,7 @@ static constexpr bool I2S_SLEWRATE_FAST_ENABLE = true;
 
 static constexpr bool I2S_STRENGTH_REINFORCE_ENABLE = true;
 
-// The Hi-Power Mode, Core0 uses 384KHz FIR Filter
+// High PowerモードではCore0が最大384kHzのFIRフィルタを使う
 static constexpr uint32_t POWER_MODE_SWITCH_PIN = UINT32_C(0);
 static constexpr bool ALWAYS_HIGH_POWER = true;
 static constexpr bool ALWAYS_LOW_POWER = false;
@@ -44,20 +44,19 @@ static constexpr bool ALWAYS_LOW_POWER = false;
 static constexpr uint32_t I2C_SDA = UINT32_C(6);
 static constexpr uint32_t I2C_SCL = UINT32_C(7);
 
-// I2S Pin : sideset0:BCLK, sideset1:LRCK (if No Changed)
+// I2S_SIDESET_CHANGEがfalseのとき、sideset0がBCLK、sideset1がLRCK
 static constexpr bool I2S_SIDESET_CHANGE = false;
 static constexpr uint32_t I2S_DATA_PIN = UINT32_C(26);
 static constexpr uint32_t I2S_SIDESET_BASE = UINT32_C(27);
 
-// Upsampler control
-// Core0 ratio is for 48k family; 96k uses /2, 192k uses /4 (min 1).
+// Core0の倍率は44.1/48kHz系の値(96kHz系は1/2、192kHz系は1/4、下限1)
 static constexpr uint16_t CORE0_UP_RATIO_HP = UINT16_C(8);
 static constexpr uint16_t CORE0_UP_RATIO_LP = UINT16_C(4);
-// Core1 ratio is applied directly (1/2/4 are supported).
+// Core1の倍率はそのまま適用される(1/2/4に対応)
 static constexpr uint16_t CORE1_UP_RATIO_HP = UINT16_C(1);
 static constexpr uint16_t CORE1_UP_RATIO_LP = UINT16_C(1);
-static constexpr float DEFAULT_GAIN_RATIO =
-    0.88F; // Adjust this according to your filter to avoid clipping.
+// クリップを防ぐためのゲイン(フィルタに合わせて調整する)
+static constexpr float DEFAULT_GAIN_RATIO = 0.88F;
 
 static constexpr bool USE_ESS_DAC = false;
 static constexpr ESS_DAC_KIND KIND_ESS_DAC = ESS_DAC_NONE;
@@ -66,9 +65,9 @@ static constexpr bool ENABLE_ES9038Q2M_DEPOP = false;
 static constexpr bool ENABLE_ESS_DAC_VOLUME = false;
 static constexpr bool ENABLE_ESS_DAC_THD_COMPEN = false;
 static constexpr bool ENABLE_ESS_THD_COMPEN_VOL_CORR = false;
-static constexpr int16_t ESS_THD_COMPEN_C2 = INT16_C(0); // 16bit signed int
-static constexpr int16_t ESS_THD_COMPEN_C3 = INT16_C(0); // 16bit signed int
-static constexpr uint8_t ESS_DPLL_BANDWIDTH = UINT8_C(0xA0); // 0~255, 0 is DPLL off
+static constexpr int16_t ESS_THD_COMPEN_C2 = INT16_C(0);
+static constexpr int16_t ESS_THD_COMPEN_C3 = INT16_C(0);
+static constexpr uint8_t ESS_DPLL_BANDWIDTH = UINT8_C(0xA0); // 0~255 (0でDPLL無効)
 static constexpr uint8_t ESS_DPLL_LOCKSPEED = UINT8_C(8); // 0~16
 static constexpr bool LR_SWAP = false;
 static constexpr uint32_t TIME_ES9038Q2M_DEPOP_USEC = UINT32_C(40'000);
@@ -84,94 +83,72 @@ static constexpr uint32_t SYS_CLOCK_KHZ_44K = UINT32_C(336'000);
 static constexpr uint32_t SYS_CLOCK_KHZ_48K = UINT32_C(336'000);
 static constexpr uint32_t SYS_CLOCK_KHZ_LP_44K = UINT32_C(208'000);
 static constexpr uint32_t SYS_CLOCK_KHZ_LP_48K = UINT32_C(208'000);
-// 208M8/48k/64 = 67.968->68, 208M8/44k1/64 = 73.979->74
 
 #define V_CORE_HI VREG_VOLTAGE_1_25
 #define V_CORE_LO VREG_VOLTAGE_1_05
 
-// Low-power idle (WFI) configuration
-// When there is no audio work pending, the cores wait-for-interrupt/event instead of
-// busy-looping. The host connection (USB) is preserved because the USB clock/PLL
-// stay running (WFI only halts the core until the next interrupt).
-// Per-core enable flags (kept separate for bring-up / fault isolation):
-//   CORE0: WFI when there is no audio to upsample; wakes on timer0 (250us) or USB IRQ.
-//   CORE1: WFE when there is nothing to submit to the DMA; wakes on the DMA IRQ,
-//          or on an event (SEV) from Core0 (new data, pause request).
-// Set CORE1 to false to fall back to busy-wait on Core1.
+// アイドル時の待機を有効にする(Core0はWFI、Core1はWFE)
+// USBクロックは止まらないため、ホストとの接続は維持される
 static constexpr bool ENABLE_LOW_POWER_IDLE_CORE0 = true;
 static constexpr bool ENABLE_LOW_POWER_IDLE_CORE1 = true;
-// Core0 WFI poll periods (us), realized by dynamically changing timer0's
-// period: 250us while playing, 1ms while idle. Core0 WFI wakes on timer0
-// (proven) and on USB IRQ.
+
+// Core0のWFI復帰用タイマーの周期(us) 再生中とアイドル中で切り替える
 static constexpr uint32_t CORE0_WFI_PLAY_US = UINT32_C(250);
 static constexpr uint32_t CORE0_WFI_IDLE_US = UINT32_C(1000);
-// "Playing" window: an audio packet arrived within this time => playing.
+// この時間(us)以内に音声パケットが届いていれば再生中とみなす
 static constexpr int64_t CORE0_PLAY_DETECT_US = INT64_C(20'000);
-// Idle clock-down for HIGH_POWER mode: when no audio has arrived for
-// IDLE_DOWN_DELAY_US (and no DMA/output is active), the chip runs at the
-// LOW_POWER settings (208MHz / V_CORE_LO = 1.05V). The moment any processing
-// is about to resume (new packet / non-empty buffers / DMA running), the
-// original HIGH_POWER settings (336MHz / V_CORE_HI) are restored synchronously
-// BEFORE upsampling runs. USB enumeration is unaffected (clk_usb is
-// independent of sys clock/voltage).
+
+// High Powerモードで無音がIDLE_DOWN_DELAY_US(us)続いたとき、一時的にLow Power設定へ下げる
+// 処理を再開する直前に元のクロックと電圧へ戻す
 static constexpr bool ENABLE_IDLE_DOWN_CLOCK = true;
 static constexpr int64_t IDLE_DOWN_DELAY_US = INT64_C(100'000);
-// Housekeeping cadence in the main loop via absolute-time gate (500ms, same
-// as the original fixed 250us * 2000 ticks).
+
+// Core0メインループの定期処理の間隔(us)
 static constexpr uint64_t CORE0_HOUSEKEEPING_US = UINT64_C(500'000);
 
-// 初期オーディオサンプル周波数
 static constexpr uint32_t AUDIO_INITIAL_FREQ = UINT32_C(44'100);
 
-// アップサンプリング倍率(Core0)
 static constexpr uint16_t CORE0_UP_RATIO_MAX =
     CORE0_UP_RATIO_HP > CORE0_UP_RATIO_LP ? CORE0_UP_RATIO_HP : CORE0_UP_RATIO_LP;
 static constexpr uint16_t CORE1_UP_RATIO_MAX =
     CORE1_UP_RATIO_HP > CORE1_UP_RATIO_LP ? CORE1_UP_RATIO_HP : CORE1_UP_RATIO_LP;
 
-// Core1 FIR Filter Mode
 static constexpr CORE1_FIR_MODE_TYPE CORE1_FIR_MODE = CORE1_FIR_MODE_POLYPHASE;
 
-// DCDC Control
 static constexpr uint32_t DCDC_MODE_PIN = UINT32_C(23);
-
-// LED
 static constexpr uint32_t ONBOARD_LED_PIN = UINT32_C(25);
 
-// Core0 Timer0 period (us) __wfi()からの復帰用
+// Core0の__wfi()復帰用タイマーの初期周期(us)
 static constexpr int32_t TIMER0_US = INT32_C(250);
 
-// Core1 DMA/processing chunk size (us). Larger values give more upsampling time.
-// All DMA blocks must fit in SIZE_BUFFER_FB_THRESHOLD (checked in transmit_to_dac.c).
+// Core1のDMA1ブロックあたりの処理時間(us)
+// すべてのブロックの入力がSIZE_BUFFER_FB_THRESHOLDに収まる必要がある(transmit_to_dac.cで確認する)
 static constexpr uint32_t CORE1_PROCESS_US = UINT32_C(2000);
 
-// エンドポイントバッファサイズ((96+1)kHz*1ms=97以上あればよい)
+// (96+1)kHz*1ms=97以上、かつ2のべき乗
 static constexpr uint32_t SIZE_EP_BUFFER = UINT32_C(512);
 
-// アップサンプリングバッファサイズ
-static constexpr uint32_t SIZE_UPSAMPLE_CORE0 =
-    UINT32_C(8192); // Core0 Upsampling Buffer Size (samples per channel)
+// Core0のアップサンプリング出力バッファ長(1chあたりのサンプル数、2のべき乗)
+static constexpr uint32_t SIZE_UPSAMPLE_CORE0 = UINT32_C(8192);
 
 // DMA転送バッファサイズ(ブロック数) 3以上の2のべき乗
 // すべてのブロックの入力がSIZE_BUFFER_FB_THRESHOLDに収まる必要がある(transmit_to_dac.cで確認する)
 static constexpr uint32_t DEPTH_DMA_TX_BUFFER = UINT32_C(4);
 
-// FB水位(50%が望ましい)
+// フィードバックの目標水位(50%が望ましい)
 static constexpr int32_t SIZE_BUFFER_FB_THRESHOLD = (int32_t)(SIZE_UPSAMPLE_CORE0 / UINT32_C(2));
 
-// Feedback(±1サンプルになる値を返す 基準は1000)
+// フィードバックの補正上限(Hz、1000で±1サンプル/ms)
 static constexpr int32_t FB_ADJ_LIMIT = INT32_C(1000);
 
 // アップサンプリング時のデータサイズ増減幅
 static constexpr int32_t OSR_ADJ_SIZE = INT32_C(1);
 
-// ボリューム管理
 static constexpr int16_t VOLUME_RESOLUTION = INT16_C(256);
 static constexpr int16_t MIN_VOLUME = -INT16_C(64) * VOLUME_RESOLUTION;
 static constexpr int16_t MAX_VOLUME = INT16_C(0) * VOLUME_RESOLUTION;
 static constexpr int16_t DEFAULT_VOLUME = INT16_C(0) * VOLUME_RESOLUTION;
 
-// ノンブロッキングI2C
 static constexpr uint32_t SIZE_I2C_RINGBUFFER = UINT32_C(8);
 static constexpr uint32_t SIZE_I2C_TRANSFER_MAX = UINT32_C(32);
 static constexpr uint32_t SIZE_I2C_TRANSFER_UNIT = UINT32_C(2);
@@ -179,8 +156,8 @@ static constexpr int64_t I2C_ESS_DAC_TRANSFER_INTERVAL_USEC = INT64_C(90);
 
 typedef struct {
     // 以下はCore0のメインループだけが書き換え、USBの割り込みも読み出す
-    _Atomic uint32_t freq; // 周波数系列軸・倍率軸用(既存) ホストが要求した周波数
-    _Atomic uint32_t bit_depth; // ビット深度軸用(追加)
+    _Atomic uint32_t freq; // ホストが要求した周波数
+    _Atomic uint32_t bit_depth;
     _Atomic float vol_float;
     // 以下はCore0のメインループだけが読み書きする
     int16_t now_volume;
@@ -231,14 +208,12 @@ void renew_clock_idle_down(bool enter);
     return (int32_t)saturation_f32(in, 2'147'483'520.0F, -2'147'483'648.0F);
 }
 
-// int32_t型をfloat型にまとめてキャスト
 static inline void int32_to_float_array(const int32_t *input, float *output, uint32_t length) {
     for (uint32_t i = UINT32_C(0); i < length; i++) {
         output[i] = (float)input[i];
     }
 }
 
-// float型をint32_t型にまとめて飽和変換する
 static inline void
 float_to_int32_saturating_array(const float *input, int32_t *output, uint32_t length) {
     for (uint32_t i = UINT32_C(0); i < length; i++) {
@@ -246,7 +221,6 @@ float_to_int32_saturating_array(const float *input, int32_t *output, uint32_t le
     }
 }
 
-// アップサンプリング倍率をビットシフト量に変換する関数
 [[nodiscard]] static inline uint16_t ratio_to_bitshift(uint16_t ratio) {
     switch (ratio) {
         case UINT16_C(2):
@@ -260,7 +234,6 @@ float_to_int32_saturating_array(const float *input, int32_t *output, uint32_t le
     }
 }
 
-// アップサンプリング倍率取得関数(Core0)
 [[nodiscard]] static inline uint16_t get_ratio_upsampling_core0(uint32_t freq) {
     uint16_t base = get_is_high_power_mode() ? CORE0_UP_RATIO_HP : CORE0_UP_RATIO_LP;
     uint16_t ratio;
@@ -294,4 +267,4 @@ float_to_int32_saturating_array(const float *input, int32_t *output, uint32_t le
     return ratio;
 }
 
-#endif
+#endif /* COMMON_H_ */

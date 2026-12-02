@@ -23,22 +23,16 @@
 #include "upsampling.h"
 #include "usb_device_control.h"
 
-// パワー管理
 atomic_bool is_high_power_mode = true;
-static bool idle_clock_down = false; // HIGH_POWER but LP settings applied (idle)
+static bool idle_clock_down = false; // High Powerモードだがアイドル中でLow Power設定を適用中
 
-// タイマー割り込み
 static struct repeating_timer timer0; // __wfi()から定期的に復帰する
 
-// Dynamic timer0 period + activity tracking for low-power idle
-// The period varies dynamically (CORE0_WFI_PLAY_US while playing /
-// CORE0_WFI_IDLE_US while idle). Housekeeping cadence is enforced by an
-// absolute-time gate (CORE0_HOUSEKEEPING_US), so it is always 500ms.
+// timer0の周期は再生中とアイドル中で切り替える(定期処理の間隔はCORE0_HOUSEKEEPING_USで管理)
 static uint32_t core0_timer_period_us = TIMER0_US;
 static uint64_t last_audio_time_us = UINT64_C(0);
 static uint64_t next_housekeeping_us = UINT64_C(0);
 
-// ring buffer
 #define IS_POWER_OF_2(x) ((x) > UINT32_C(0) && ((x) & ((x) - UINT32_C(1))) == UINT32_C(0))
 static_assert(IS_POWER_OF_2(SIZE_EP_BUFFER), "SIZE_EP_BUFFER must be a power of 2");
 static_assert(IS_POWER_OF_2(SIZE_UPSAMPLE_CORE0), "SIZE_UPSAMPLE_CORE0 must be a power of 2");
@@ -63,17 +57,14 @@ RINGBUFFER buffer_upsr_data_0 = {
     .is_reader_waiting_event = true,
 };
 
-// I2C ring buffer
 I2C_RINGBUFFER i2c_ringbuffer0;
 
-// Audio State
 AUDIO_STATE audio_state;
 uint32_t active_freq = AUDIO_INITIAL_FREQ;
 _Atomic uint32_t now_playing = UINT32_C(0);
 static uint32_t now_playing_old = UINT32_C(0);
 static bool is_cleared_buffer = false;
 
-// I2C送信インターバル
 static absolute_time_t time_start_i2c_transfer = UINT64_C(0);
 
 // 処理はメインループで行うので、割り込みを起こすだけでよい
@@ -81,10 +72,8 @@ static bool core0_timer_callback(struct repeating_timer *) {
     return true;
 }
 
-// Change timer0's period at runtime. Re-arms the timer only on actual changes,
-// so calling this every loop iteration is cheap.
-// NOTE: cancel/restart must be atomic here: the timer ISR reads timer0 until
-// the cancellation is processed.
+// 実行中にtimer0の周期を変更する(変更があるときだけ再設定する)
+// キャンセルと再登録の間にタイマー割り込みがtimer0を読まないよう割り込みを禁止する
 static void core0_timer_set_period(uint32_t period_us) {
     if (period_us == UINT32_C(0) || period_us == core0_timer_period_us) {
         return;
@@ -141,15 +130,13 @@ static void core0_housekeeping(void) {
         }
     }
 
-    // Absolute-time gate: housekeeping runs every CORE0_HOUSEKEEPING_US
-    // (500ms) regardless of the current dynamic timer period.
+    // timer0の周期に依存せず、CORE0_HOUSEKEEPING_USごとに定期処理を実行する
     uint64_t now_us = time_us_64();
     if ((int64_t)(now_us - next_housekeeping_us) < INT64_C(0)) {
         return;
     }
     next_housekeeping_us = now_us + CORE0_HOUSEKEEPING_US;
 
-    // パワーモード切り替え
     bool is_high_power =
         (gpio_get(POWER_MODE_SWITCH_PIN) || ALWAYS_HIGH_POWER) && (!ALWAYS_LOW_POWER);
     if (is_high_power != get_is_high_power_mode()) {
@@ -158,7 +145,7 @@ static void core0_housekeeping(void) {
 
     gpio_put(ONBOARD_LED_PIN, is_high_power);
 
-    // 再生停止時にアップサンプリングフラグとバッファをクリアする
+    // 再生停止時にバッファとフィルタの状態をクリアする
     uint32_t now_playing_new = atomic_load_explicit(&now_playing, memory_order_relaxed);
     if ((now_playing_new == now_playing_old) && (!is_cleared_buffer)) {
         pause_core1_and_clear_audio();
@@ -172,7 +159,6 @@ static void core0_housekeeping(void) {
 }
 
 int main(void) {
-    // 外部電源有効化ピン
     if (USE_EXT_POWER_ENABLE) {
         gpio_init(EXT_POWER_ENABLE_PIN);
         gpio_set_dir(EXT_POWER_ENABLE_PIN, GPIO_OUT);
@@ -183,7 +169,7 @@ int main(void) {
         sleep_us(BOOT_WAIT_TIME_US);
     }
 
-    // 動作電圧とクロックを引き上げる
+    // 電圧を先に上げてからシステムクロックを引き上げる
     vreg_set_voltage(V_CORE_HI);
     sleep_ms(UINT32_C(2));
     set_sys_clock_khz(SYS_CLOCK_KHZ_44K, true);
@@ -191,7 +177,6 @@ int main(void) {
 
     stdout_uart_init();
 
-    // テストモード用ピンを有効化
     if (TEST_MODE) {
         gpio_init(TEST_PIN1);
         gpio_init(TEST_PIN2);
@@ -199,46 +184,36 @@ int main(void) {
         gpio_set_dir(TEST_PIN2, GPIO_OUT);
     }
 
-    // オーディオステータス初期化
     atomic_store_explicit(&audio_state.freq, AUDIO_INITIAL_FREQ, memory_order_relaxed);
     atomic_store_explicit(&audio_state.bit_depth, UINT32_C(16), memory_order_relaxed);
     audio_state.mute = false;
 
-    // パワーモード切り替え用
     gpio_init(POWER_MODE_SWITCH_PIN);
     gpio_set_dir(POWER_MODE_SWITCH_PIN, GPIO_IN);
     gpio_pull_down(POWER_MODE_SWITCH_PIN);
 
-    // オンボードLED点灯用
     gpio_init(ONBOARD_LED_PIN);
     gpio_set_dir(ONBOARD_LED_PIN, GPIO_OUT);
     gpio_put(ONBOARD_LED_PIN, true);
 
-    // DACチップ制御用I2Cの初期化
     setup_I2C();
 
-    // ESS DACを初期化
     if (USE_ESS_DAC) {
         ess_dac_initialize();
         sleep_ms(UINT32_C(10));
     }
 
-    // アップサンプリングフィルタを初期化する
     init_upsampling_filter();
 
-    // Core0の__wfi()復帰用Timer割り込みをアタッチする
     add_repeating_timer_us(-TIMER0_US, core0_timer_callback, nullptr, &timer0);
 
-    // Core1を起動する Core1ではI2S出力処理をしている
     core1_launch();
 
-    // Activate DAC
     if (USE_ESS_DAC) {
         ess_dac_activate();
         sleep_ms(UINT32_C(10));
     }
 
-    // ESS DAC SETUP
     if (USE_ESS_DAC) {
         ess_dac_i2c_setup();
         clear_i2c_ringbuffer(&i2c_ringbuffer0);
@@ -247,20 +222,12 @@ int main(void) {
     // ホストからの要求に遅れずに応答できるように、初期化したらすぐにメインループに入る
     usb_sound_card_init();
 
-    // watchdog_enable(50, 1);
-
     while (true) {
-        // watchdog_update();
-
         usb_sound_card_task();
         core0_housekeeping();
 
-        // Idle clock-down state machine (HIGH_POWER mode only).
-        // MUST run before upsampling: any pending work restores the original
-        // HIGH_POWER clock/voltage synchronously (~150-300us, far below the
-        // 5ms+ ep buffer headroom). Downclock only happens when fully idle:
-        // no packets for IDLE_DOWN_DELAY_US, no buffered data, output quiesced,
-        // no ESS I2C traffic.
+        // High Powerモードのアイドル時クロックダウン
+        // 処理を再開するときはアップサンプリングの前に元のクロック・電圧へ戻す
         if (ENABLE_IDLE_DOWN_CLOCK && (idle_clock_down || get_is_high_power_mode())) {
             bool work_pending = (get_size_using(&buffer_ep) > INT32_C(0))
                                 || (get_size_using(&buffer_upsr_data_0) > INT32_C(0))
@@ -288,7 +255,6 @@ int main(void) {
             gpio_put(TEST_PIN1, false);
         }
 
-        // ESS DAC用I2C送信処理
         if (USE_ESS_DAC) {
             int64_t elapsed_us =
                 absolute_time_diff_us(time_start_i2c_transfer, get_absolute_time());
@@ -316,12 +282,7 @@ int main(void) {
             USE_ESS_DAC
             && ((i2c_ringbuf_get_size_using(&i2c_ringbuffer0) > UINT32_C(0)) || i2c_dma_is_busy());
 
-        // Low-power idle: when there is no audio to upsample and no I2C pending,
-        // wait-for-interrupt instead of busy-looping. The core wakes on the next
-        // event (USB buffer-status IRQ for new data, or timer0 housekeeping at
-        // TIMER0_US). System/USB clocks keep running, so enumeration is preserved.
-        // Track the last time audio data actually arrived (now_playing is
-        // bumped by the USB audio packet handler).
+        // 最後に音声パケットを受信した時刻を更新する
         static uint32_t now_playing_seen = UINT32_C(0);
         uint32_t now_playing_new = atomic_load_explicit(&now_playing, memory_order_relaxed);
         if (now_playing_new != now_playing_seen) {
@@ -329,9 +290,7 @@ int main(void) {
             last_audio_time_us = time_us_64();
         }
 
-        // Dynamic WFI poll period for Core0:
-        //   playing (recent packets) -> CORE0_WFI_PLAY_US (250us)
-        //   idle (no recent packets) -> CORE0_WFI_IDLE_US (1ms)
+        // 再生中とアイドル中でtimer0の周期を切り替え、I2C送信がなければWFIで待機する
         if (ENABLE_LOW_POWER_IDLE_CORE0) {
             bool playing = ((int64_t)(time_us_64() - last_audio_time_us) < CORE0_PLAY_DETECT_US);
             core0_timer_set_period(playing ? CORE0_WFI_PLAY_US : CORE0_WFI_IDLE_US);

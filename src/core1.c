@@ -62,7 +62,6 @@ static void pause_if_requested(void) {
         tight_loop_contents();
     }
 
-    // I2S初期化
     init_i2s_interface();
 
     while (true) {
