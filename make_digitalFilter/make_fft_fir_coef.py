@@ -27,7 +27,11 @@ FFT_LEN = 2 * BLOCK_LEN
 
 # Passband edge as a fraction of the input Nyquist frequency (see Spec)
 PASS_EDGE_RATIO = 0.9
-# Stopband attenuation target
+# Stopband attenuation target of the coefficients. The firmware convolves with
+# float32 FFTs, whose rounding error is about -134 dB of the signal and limits
+# the stopband of the output to about 135-139 dB (measured by running the
+# firmware's convolution with the CMSIS-DSP FFT on an emulated Cortex-M33). The
+# coefficients go beyond that so that they add little to it.
 DEFAULT_ATTEN_DB = 145.0
 
 FREQZ_POINTS = 65536
@@ -171,8 +175,9 @@ def find_half_gain_freq_db(
 
 
 def measure_implemented(taps: FloatArray, spec: Spec) -> tuple[float, float]:
-    # Stop attenuation and passband ripple of the filter the firmware applies,
-    # i.e. with the float32 FFT coefficients, not the float64 design
+    # Stop attenuation and passband ripple with the float32 FFT coefficients the
+    # firmware uses, not the float64 design. The rounding error of the firmware's
+    # FFTs is not included (see DEFAULT_ATTEN_DB).
     implemented = implemented_taps(build_phase_fft(taps, spec.up_ratio))
     return (
         stop_atten_db(implemented, spec.fs_out, spec.f_stop),
@@ -358,9 +363,10 @@ def build_phase_fft(taps: FloatArray, up_ratio: int) -> Float32Array:
 
 
 def implemented_taps(h_fft: Float32Array) -> FloatArray:
-    # The impulse response the firmware applies: the float32 spectra transformed
-    # back in float64. Rounding the spectra to float32 spreads small errors over
-    # the whole FFT length, so each phase keeps all FFT_LEN samples.
+    # The impulse response of the float32 spectra the firmware uses, transformed
+    # back in float64, so without the rounding error of the firmware's FFTs.
+    # Rounding the spectra to float32 spreads small errors over the whole FFT
+    # length, so each phase keeps all FFT_LEN samples.
     up_ratio = h_fft.shape[0]
     taps = np.zeros(up_ratio * FFT_LEN)
     for phase in range(up_ratio):
