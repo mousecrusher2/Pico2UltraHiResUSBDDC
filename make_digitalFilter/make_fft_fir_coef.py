@@ -27,11 +27,17 @@ FFT_LEN = 2 * BLOCK_LEN
 
 # Passband edge as a fraction of the input Nyquist frequency (see Spec)
 PASS_EDGE_RATIO = 0.9
-# Stopband attenuation target of the coefficients. The firmware convolves with
-# float32 FFTs, whose rounding error is about -134 dB of the signal and limits
-# the stopband of the output to about 135-139 dB (measured by running the
-# firmware's convolution with the CMSIS-DSP FFT on an emulated Cortex-M33). The
-# coefficients go beyond that so that they add little to it.
+# Stopband attenuation target of the float64 design (see remez_design). Rounding
+# the coefficients to float32 makes it smaller, and how much depends on the
+# input position in the block (see implemented_taps). The worst over the
+# positions is only measured, and written to the generated source.
+# The firmware convolves with float32 FFTs, whose rounding error makes the
+# stopband of the output smaller still. With an impulse at each input position
+# in the block, the stop attenuation of the output (the block and the next one)
+# was 134.0-137.8 dB for the x8 filters and 132.9-136.8 dB for the x4 filters
+# (measured by running the firmware's convolution with the CMSIS-DSP FFT on an
+# emulated Cortex-M33). The design goes beyond that so that it adds little to
+# it.
 DEFAULT_ATTEN_DB = 145.0
 
 FREQZ_POINTS = 65536
@@ -73,11 +79,16 @@ class Spec:
 @dataclass(frozen=True, eq=False)
 class FftProfile:
     spec: Spec
-    # Impulse response with the float32 coefficients (see implemented_taps)
+    # The input position in the block with the worst stop attenuation, and the
+    # response to an input sample there with the float32 coefficients (see
+    # implemented_taps)
+    position: int
     implemented_taps: FloatArray
     taps_count: int
     phase_len: int
-    # Measured with the float32 coefficients
+    # Measured with the float64 design
+    design_stop_att: float
+    # Measured with the float32 coefficients, at the worst input position
     stop_att: float
     h_fft: Float32Array
 
@@ -90,8 +101,11 @@ class PlotGroup:
     fs_out: float
     f_pass: float
     f_stop: float
-    # The implemented impulse response (see implemented_taps): the filter's taps
-    # are the first taps_count samples, the rest is rounding noise
+    up_ratio: int
+    # The response to an input sample at `position` in the block (see
+    # implemented_taps): the filter's taps are the taps_count samples from
+    # position * up_ratio, the rest is rounding noise
+    position: int
     taps: FloatArray
     taps_count: int
 
@@ -174,15 +188,26 @@ def find_half_gain_freq_db(
     return float(wm[i - 1] + frac * (wm[i] - wm[i - 1]))
 
 
-def measure_implemented(taps: FloatArray, spec: Spec) -> tuple[float, float]:
-    # Stop attenuation and passband ripple with the float32 FFT coefficients the
-    # firmware uses, not the float64 design. The rounding error of the firmware's
-    # FFTs is not included (see DEFAULT_ATTEN_DB).
-    implemented = implemented_taps(build_phase_fft(taps, spec.up_ratio))
-    return (
-        stop_atten_db(implemented, spec.fs_out, spec.f_stop),
-        pass_ripple_db(implemented, spec.fs_out, spec.f_pass),
+def design_meets_spec(taps: FloatArray, spec: Spec) -> bool:
+    # The float64 design, not the float32 coefficients (see remez_design)
+    return meets_spec(
+        stop_atten_db(taps, spec.fs_out, spec.f_stop),
+        pass_ripple_db(taps, spec.fs_out, spec.f_pass),
+        spec,
     )
+
+
+def measure_implemented(h_fft: Float32Array, spec: Spec) -> tuple[float, int]:
+    # The worst stop attenuation with the float32 FFT coefficients over the input
+    # positions in the block (see implemented_taps), and its position. The
+    # rounding error of the firmware's FFTs is not included (see
+    # DEFAULT_ATTEN_DB).
+    stop_atts = [
+        stop_atten_db(implemented_taps(h_fft, position), spec.fs_out, spec.f_stop)
+        for position in range(BLOCK_LEN)
+    ]
+    position = int(np.argmin(stop_atts))
+    return stop_atts[position], position
 
 
 def normalize_dc_gain(taps: FloatArray, up_ratio: int) -> FloatArray:
@@ -232,42 +257,44 @@ def remez_taps(spec: Spec, phase_len: int) -> FloatArray | None:
     return normalize_dc_gain(taps, spec.up_ratio)
 
 
-def remez_design(spec: Spec, max_phase_len: int) -> tuple[FloatArray, float] | None:
+def remez_design(spec: Spec, max_phase_len: int) -> FloatArray | None:
     # The smallest phase length that meets the spec: from the estimate, step one
     # tap per phase up until the spec is met, then down while it is met.
     # A longer optimal filter is never worse, since a shorter one padded with
     # zeros is one of its candidates, so once a design misses the spec, every
-    # shorter one does too. A length where remez fails to converge tells
-    # nothing, though, so it is skipped in either direction instead of ending
-    # the search. remez fails to converge for a filter much longer than needed,
-    # so the search does not start from max_phase_len.
-    # None if remez does not converge, else the taps, their stop attenuation and
-    # whether they meet the spec
-    def evaluate(phase_len: int) -> tuple[FloatArray, float, bool] | None:
+    # shorter one does too. This holds for the float64 design, which is what the
+    # search measures, but not for the float32 coefficients: the rounding error
+    # varies from one length to another, so a longer filter may be worse after
+    # the rounding. A length where remez fails to converge tells nothing,
+    # though, so it is skipped in either direction instead of ending the
+    # search. remez fails to converge for a filter much longer than needed, so
+    # the search does not start from max_phase_len.
+    # None if remez does not converge, else the taps and whether they meet the
+    # spec
+    def evaluate(phase_len: int) -> tuple[FloatArray, bool] | None:
         taps = remez_taps(spec, phase_len)
         if taps is None:
             return None
-        stop_att, ripple_db = measure_implemented(taps, spec)
-        return taps, stop_att, meets_spec(stop_att, ripple_db, spec)
+        return taps, design_meets_spec(taps, spec)
 
     start = min(max(1, estimate_phase_len(spec)), max_phase_len)
     found = None
     for phase_len in range(start, max_phase_len + 1):
         result = evaluate(phase_len)
-        if result is not None and result[2]:
-            found = phase_len, result[0], result[1]
+        if result is not None and result[1]:
+            found = phase_len, result[0]
             break
     if found is None:
         return None
-    found_len, taps, stop_att = found
+    found_len, taps = found
     for phase_len in range(found_len - 1, 0, -1):
         result = evaluate(phase_len)
         if result is None:
             continue
-        if not result[2]:
+        if not result[1]:
             break
-        taps, stop_att = result[0], result[1]
-    return taps, stop_att
+        taps = result[0]
+    return taps
 
 
 def prewarp_firwin(
@@ -298,7 +325,7 @@ def prewarp_firwin(
     return taps
 
 
-def window_design(spec: Spec, max_phase_len: int) -> tuple[FloatArray, float] | None:
+def window_design(spec: Spec, max_phase_len: int) -> FloatArray | None:
     # Fallback design path: Kaiser window method with pre-warped cutoff,
     # scanning the tap count up to the block-length budget.
     # The stopband attenuation of a Kaiser window design is set mainly by beta,
@@ -322,13 +349,12 @@ def window_design(spec: Spec, max_phase_len: int) -> tuple[FloatArray, float] | 
         taps = normalize_dc_gain(
             prewarp_firwin(taps_count, fs_out, f_pass, f_stop, beta), up_ratio
         )
-        stop_att, ripple_db = measure_implemented(taps, spec)
-        if meets_spec(stop_att, ripple_db, spec):
-            return taps, stop_att
+        if design_meets_spec(taps, spec):
+            return taps
     return None
 
 
-def design_filter(spec: Spec) -> tuple[FloatArray, float] | None:
+def design_filter(spec: Spec) -> FloatArray | None:
     # Each phase has to fit in one FFT (see BLOCK_LEN)
     result = remez_design(spec, BLOCK_LEN)
     if result is None:
@@ -374,15 +400,23 @@ def build_phase_fft(taps: FloatArray, up_ratio: int) -> Float32Array:
     return h_fft
 
 
-def implemented_taps(h_fft: Float32Array) -> FloatArray:
-    # The impulse response of the float32 spectra the firmware uses, transformed
-    # back in float64, so without the rounding error of the firmware's FFTs.
+def implemented_taps(h_fft: Float32Array, position: int = 0) -> FloatArray:
+    # The response of the float32 spectra the firmware uses to an input sample at
+    # `position` in the block: the output of the block and the next one, from the
+    # start of the block. The spectra are transformed back in float64, so without
+    # the rounding error of the firmware's FFTs.
     # Rounding the spectra to float32 spreads small errors over the whole FFT
-    # length, so each phase keeps all FFT_LEN samples.
+    # length, so each phase keeps all FFT_LEN samples. The firmware's FFTs
+    # convolve circularly, so the last `position` samples of each phase wrap
+    # around to the start of the block, before the sample's own output at
+    # position * up_ratio. The response, and with it the stop attenuation,
+    # therefore depends on the position: only at position 0 is it the impulse
+    # response of the spectra.
     up_ratio = h_fft.shape[0]
     taps = np.zeros(up_ratio * FFT_LEN)
     for phase in range(up_ratio):
-        taps[phase::up_ratio] = np.fft.irfft(unpack_rfft(h_fft[phase]), FFT_LEN)
+        impulse = np.fft.irfft(unpack_rfft(h_fft[phase]), FFT_LEN)
+        taps[phase::up_ratio] = np.roll(impulse, position)
     return taps
 
 
@@ -401,25 +435,27 @@ def format_c_array(
 def add_profiles(specs: list[Spec]) -> list[FftProfile]:
     profiles = []
     for spec in specs:
-        result = design_filter(spec)
-        if result is None:
+        taps = design_filter(spec)
+        if taps is None:
             raise RuntimeError(
-                f"{spec.name}: {spec.atten_db} dB is not reached with float32 "
-                f"coefficients within {BLOCK_LEN} taps per phase"
+                f"{spec.name}: {spec.atten_db} dB is not reached within "
+                f"{BLOCK_LEN} taps per phase"
             )
-        taps, stop_att = result
         h_fft = build_phase_fft(taps, spec.up_ratio)
         # The phases average unity DC gain (bin 0 of each spectrum) after the
         # rounding to float32 too
         dc_gain = float(np.mean(h_fft[:, 0]))
         if abs(dc_gain - 1.0) > 1e-6:
             raise RuntimeError(f"{spec.name}: DC gain {dc_gain} is not 1")
+        stop_att, position = measure_implemented(h_fft, spec)
         profiles.append(
             FftProfile(
                 spec=spec,
-                implemented_taps=implemented_taps(h_fft),
+                position=position,
+                implemented_taps=implemented_taps(h_fft, position),
                 taps_count=taps.shape[0],
                 phase_len=taps.shape[0] // spec.up_ratio,
+                design_stop_att=stop_atten_db(taps, spec.fs_out, spec.f_stop),
                 stop_att=stop_att,
                 h_fft=h_fft,
             )
@@ -440,6 +476,8 @@ def collect_plot_groups(profiles: list[FftProfile]) -> list[PlotGroup]:
             fs_out=p.spec.fs_out,
             f_pass=p.spec.f_pass,
             f_stop=p.spec.f_stop,
+            up_ratio=p.spec.up_ratio,
+            position=p.position,
             taps=p.implemented_taps,
             taps_count=p.taps_count,
         )
@@ -514,12 +552,15 @@ def plot_response_group(group: PlotGroup) -> Figure:
         ax.grid(visible=True, which="both", lw=0.3)
     ax_gain_zoom.set_xlim(zoom_start, zoom_stop)
 
-    ax_gain.set_title(f"{group.label} (fs={int(fs)} Hz)")
+    ax_gain.set_title(
+        f"{group.label} (fs={int(fs)} Hz, worst input position {group.position})"
+    )
     ax_gain_zoom.set_title(f"zoom {int(zoom_start)}..{int(zoom_stop)} Hz")
     # The lower left is below the passband, so the legend hides no curve
     ax_gain_zoom.legend(loc="lower left", fontsize="small")
 
-    impulse = group.taps[: group.taps_count]
+    start = group.position * group.up_ratio
+    impulse = group.taps[start : start + group.taps_count]
     time_ms = np.arange(impulse.shape[0]) / fs * 1e3
     ax_impulse.plot(time_ms, impulse, color="C0", lw=0.8)
     ax_impulse.set_xlim(0, time_ms[-1])
@@ -542,7 +583,8 @@ def write_group_csv(group: PlotGroup, path: Path) -> None:
     meta = (
         f"# label={group.label} fs_out_hz={group.fs_out:.1f} "
         f"passband_hz={group.f_pass:.1f} stopband_hz={group.f_stop:.1f} "
-        f"zoom_stop_hz={group_zoom_stop_hz(group):.1f}"
+        f"zoom_stop_hz={group_zoom_stop_hz(group):.1f} "
+        f"input_position={group.position}"
     )
     with path.open("w", encoding="utf-8", newline="\n") as f:
         f.write(meta + "\n")
@@ -700,7 +742,9 @@ def write_coefficient_files(
             cf.write(
                 f"/* {name_id}: taps={profile.taps_count}, "
                 f"phase_len={profile.phase_len}, "
-                f"stop_att={profile.stop_att:.2f} dB (float32 coefficients) */\n"
+                f"stop_att={profile.design_stop_att:.2f} dB (float64 design), "
+                f"{profile.stop_att:.2f} dB (float32 coefficients, worst of the "
+                f"{BLOCK_LEN} input positions in a block) */\n"
             )
             cf.write(f"const float fft_fir_h_{name_id}[] = {{\n")
             cf.write(format_c_array(profile.h_fft))
