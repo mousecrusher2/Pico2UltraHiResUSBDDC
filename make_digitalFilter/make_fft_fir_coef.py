@@ -234,33 +234,40 @@ def remez_taps(spec: Spec, phase_len: int) -> FloatArray | None:
 
 def remez_design(spec: Spec, max_phase_len: int) -> tuple[FloatArray, float] | None:
     # The smallest phase length that meets the spec: from the estimate, step one
-    # tap per phase down while the spec is met, or up until it is met.
-    # remez fails to converge for a filter much longer than needed, so the
-    # search does not start from max_phase_len.
-    def evaluate(phase_len: int) -> tuple[FloatArray, float] | None:
+    # tap per phase up until the spec is met, then down while it is met.
+    # A longer optimal filter is never worse, since a shorter one padded with
+    # zeros is one of its candidates, so once a design misses the spec, every
+    # shorter one does too. A length where remez fails to converge tells
+    # nothing, though, so it is skipped in either direction instead of ending
+    # the search. remez fails to converge for a filter much longer than needed,
+    # so the search does not start from max_phase_len.
+    # None if remez does not converge, else the taps, their stop attenuation and
+    # whether they meet the spec
+    def evaluate(phase_len: int) -> tuple[FloatArray, float, bool] | None:
         taps = remez_taps(spec, phase_len)
         if taps is None:
             return None
         stop_att, ripple_db = measure_implemented(taps, spec)
-        if not meets_spec(stop_att, ripple_db, spec):
-            return None
-        return taps, stop_att
+        return taps, stop_att, meets_spec(stop_att, ripple_db, spec)
 
-    phase_len = min(max(1, estimate_phase_len(spec)), max_phase_len)
-    result = evaluate(phase_len)
-    if result is not None:
-        while phase_len > 1:
-            shorter = evaluate(phase_len - 1)
-            if shorter is None:
-                break
-            phase_len -= 1
-            result = shorter
-        return result
-    for longer in range(phase_len + 1, max_phase_len + 1):
-        result = evaluate(longer)
-        if result is not None:
-            return result
-    return None
+    start = min(max(1, estimate_phase_len(spec)), max_phase_len)
+    found = None
+    for phase_len in range(start, max_phase_len + 1):
+        result = evaluate(phase_len)
+        if result is not None and result[2]:
+            found = phase_len, result[0], result[1]
+            break
+    if found is None:
+        return None
+    found_len, taps, stop_att = found
+    for phase_len in range(found_len - 1, 0, -1):
+        result = evaluate(phase_len)
+        if result is None:
+            continue
+        if not result[2]:
+            break
+        taps, stop_att = result[0], result[1]
+    return taps, stop_att
 
 
 def prewarp_firwin(
@@ -294,6 +301,10 @@ def prewarp_firwin(
 def window_design(spec: Spec, max_phase_len: int) -> tuple[FloatArray, float] | None:
     # Fallback design path: Kaiser window method with pre-warped cutoff,
     # scanning the tap count up to the block-length budget.
+    # The stopband attenuation of a Kaiser window design is set mainly by beta,
+    # so with a fixed beta more taps soon stop adding attenuation. For each tap
+    # count, beta is taken for the attenuation that the count reaches over the
+    # transition band, so that more taps keep adding attenuation.
     fs_out, f_pass, f_stop, up_ratio = (
         spec.fs_out,
         spec.f_pass,
@@ -302,11 +313,12 @@ def window_design(spec: Spec, max_phase_len: int) -> tuple[FloatArray, float] | 
     )
     max_taps = up_ratio * max_phase_len
     norm_width = (f_stop - f_pass) / (fs_out / 2.0)
-    taps_guess, beta = signal.kaiserord(spec.atten_db, norm_width)
+    taps_guess, _ = signal.kaiserord(spec.atten_db, norm_width)
     taps_guess = align_to_multiple(max(2, int(taps_guess)), up_ratio)
     taps_guess = min(taps_guess, max_taps)
 
     for taps_count in range(taps_guess, max_taps + 1, up_ratio):
+        beta = signal.kaiser_beta(signal.kaiser_atten(taps_count, norm_width))
         taps = normalize_dc_gain(
             prewarp_firwin(taps_count, fs_out, f_pass, f_stop, beta), up_ratio
         )
