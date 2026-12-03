@@ -86,7 +86,10 @@ class PlotGroup:
     fs_out: float
     f_pass: float
     f_stop: float
+    # The implemented impulse response (see implemented_taps): the filter's taps
+    # are the first taps_count samples, the rest is rounding noise
     taps: FloatArray
+    taps_count: int
 
 
 # Core0 upsampling filters from the USB input rates (44.1/48/88.2/96 kHz) to
@@ -411,6 +414,7 @@ def collect_plot_groups(profiles: list[FftProfile]) -> list[PlotGroup]:
             f_pass=p.spec.f_pass,
             f_stop=p.spec.f_stop,
             taps=p.implemented_taps,
+            taps_count=p.taps_count,
         )
         for p in profiles
     ]
@@ -422,8 +426,16 @@ def filter_plot_groups(groups: list[PlotGroup], patterns: list[str]) -> list[Plo
     return [g for g in groups if any(pat in g.label for pat in patterns)]
 
 
+# zoom_stop_hz in the CSV metadata
 def group_zoom_stop_hz(group: PlotGroup) -> float:
     return min(group.fs_out / 2.0, max(group.f_stop * 3.0, group.f_pass * 3.0))
+
+
+# The range of the zoomed gain plot: the transition band and the lower edge of
+# the first image of the passband, with one transition width on each side
+def group_zoom_range_hz(group: PlotGroup) -> tuple[float, float]:
+    width = group.f_stop - group.f_pass
+    return group.f_pass - width, group.fs_in - group.f_pass + width
 
 
 def compute_response(
@@ -439,11 +451,14 @@ def compute_response(
 
 
 def plot_response_group(group: PlotGroup) -> Figure:
-    fig, axes = plt.subplots(2, 2, figsize=(12, 7), sharex="col", tight_layout=True)
-    ax_gain, ax_gain_zoom = axes[0, 0], axes[0, 1]
-    ax_phase, ax_phase_zoom = axes[1, 0], axes[1, 1]
+    # Gain and its zoom on the top row, the impulse response across the bottom
+    fig = plt.figure(figsize=(12, 7), tight_layout=True)
+    grid = fig.add_gridspec(2, 2)
+    ax_gain = fig.add_subplot(grid[0, 0])
+    ax_gain_zoom = fig.add_subplot(grid[0, 1])
+    ax_impulse = fig.add_subplot(grid[1, :])
     fs = group.fs_out
-    zoom_stop = group_zoom_stop_hz(group)
+    zoom_start, zoom_stop = group_zoom_range_hz(group)
 
     # The stopband edge has to be at or above the input Nyquist frequency, and
     # at or below the lower edge of the first image of the passband. The stop
@@ -454,33 +469,37 @@ def plot_response_group(group: PlotGroup) -> Figure:
         (group.fs_in - group.f_pass, "m", "--", "first image"),
         (group.f_stop, "r", ":", "stop"),
     ]
-    for ax in (ax_gain, ax_gain_zoom, ax_phase, ax_phase_zoom):
+    for ax in (ax_gain, ax_gain_zoom):
         for freq, color, style, name in references:
             ax.axvline(
                 freq, color=color, lw=0.8, ls=style, label=f"{name} {int(freq)} Hz"
             )
 
-    w, gain_db, phase_deg = compute_response(group)
+    w, gain_db, _ = compute_response(group)
     ax_gain.plot(w, gain_db, color="C0")
-    ax_phase.plot(w, phase_deg, color="C0")
-    zoom_mask = w <= zoom_stop
+    zoom_mask = (w >= zoom_start) & (w <= zoom_stop)
     ax_gain_zoom.plot(w[zoom_mask], gain_db[zoom_mask], color="C0")
-    ax_phase_zoom.plot(w[zoom_mask], phase_deg[zoom_mask], color="C0")
 
     for ax in (ax_gain, ax_gain_zoom):
         ax.set_ylim(-200, 10)
         ax.set_ylabel("Gain [dB]")
-        ax.grid(visible=True, which="both", lw=0.3)
-    for ax in (ax_phase, ax_phase_zoom):
-        ax.set_ylabel("Phase [deg]")
         ax.set_xlabel("Frequency [Hz]")
         ax.grid(visible=True, which="both", lw=0.3)
-    for ax in (ax_gain_zoom, ax_phase_zoom):
-        ax.set_xlim(0, zoom_stop)
+    ax_gain_zoom.set_xlim(zoom_start, zoom_stop)
 
     ax_gain.set_title(f"{group.label} (fs={int(fs)} Hz)")
-    ax_gain_zoom.set_title(f"zoom 0..{int(zoom_stop)} Hz")
-    ax_gain_zoom.legend(loc="upper right", fontsize="small")
+    ax_gain_zoom.set_title(f"zoom {int(zoom_start)}..{int(zoom_stop)} Hz")
+    # The lower left is below the passband, so the legend hides no curve
+    ax_gain_zoom.legend(loc="lower left", fontsize="small")
+
+    impulse = group.taps[: group.taps_count]
+    time_ms = np.arange(impulse.shape[0]) / fs * 1e3
+    ax_impulse.plot(time_ms, impulse, color="C0", lw=0.8)
+    ax_impulse.set_xlim(0, time_ms[-1])
+    ax_impulse.set_ylabel("Amplitude")
+    ax_impulse.set_xlabel("Time [ms]")
+    ax_impulse.set_title(f"impulse response ({group.taps_count} taps)")
+    ax_impulse.grid(visible=True, which="both", lw=0.3)
 
     return fig
 
