@@ -115,14 +115,24 @@ def align_to_multiple(value: int, step: int) -> int:
     return value + (step - (value % step))
 
 
-# Band edges are measured exactly: an equiripple design reaches its ripple at
-# the band edges themselves, so nothing past an edge is skipped.
-def stop_atten_db(taps: FloatArray, fs_out: float, f_stop: float) -> float:
+# The magnitude response over the band from f_from to f_to: at the freqz grid
+# points in the band, and at both ends.
+# An equiripple design reaches its ripple at the band edges themselves, but the
+# grid holds an edge only if the edge happens to lie on it, and stops short of
+# the output Nyquist frequency, so the ends are evaluated as points of their
+# own. Their values are added without comparing the frequencies freqz returns,
+# which are converted from radians and may miss the ends by a rounding error.
+def band_magnitude(
+    taps: FloatArray, fs_out: float, f_from: float, f_to: float
+) -> FloatArray:
     w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=fs_out)
-    stop_mask = w >= f_stop
-    if not np.any(stop_mask):
-        return 0.0
-    stop_mag = np.max(np.abs(h[stop_mask]))
+    _, h_ends = signal.freqz(taps, worN=np.array([f_from, f_to]), fs=fs_out)
+    in_band = (w >= f_from) & (w <= f_to)
+    return np.abs(np.concatenate([h[in_band], h_ends]))
+
+
+def stop_atten_db(taps: FloatArray, fs_out: float, f_stop: float) -> float:
+    stop_mag = np.max(band_magnitude(taps, fs_out, f_stop, fs_out / 2.0))
     dc_gain = abs(np.sum(taps))
     if stop_mag <= 0:
         return 999.0
@@ -133,8 +143,7 @@ def pass_ripple_db(taps: FloatArray, fs_out: float, f_pass: float) -> float:
     # The +- ripple around the center gain: half the peak-to-peak ripple.
     # The DC gain lies on a ripple peak or dip, but the firmware normalizes the
     # gain, so only the peak-to-peak ripple matters.
-    w, h = signal.freqz(taps, worN=FREQZ_POINTS, fs=fs_out)
-    pass_mag = np.abs(h[w <= f_pass])
+    pass_mag = band_magnitude(taps, fs_out, 0.0, f_pass)
     if np.min(pass_mag) <= 0:
         return 999.0
     return float(10.0 * np.log10(np.max(pass_mag) / np.min(pass_mag)))
