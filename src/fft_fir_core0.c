@@ -114,9 +114,8 @@ static void fft_fir_process(
         arm_rfft_fast_f32(&rfft, fft_freq, fft_time, UINT8_C(1));
 
         float *overlap = state->overlap[phase];
-        float *out = output + phase;
-        for (uint32_t i = UINT32_C(0); i < FFT_FIR_BLOCK_LEN; i++, out += up_ratio) {
-            *out = fft_time[i] + overlap[i];
+        for (uint32_t i = UINT32_C(0); i < FFT_FIR_BLOCK_LEN; i++) {
+            output[(i * up_ratio) + phase] = fft_time[i] + overlap[i];
         }
         memcpy(overlap, fft_time + FFT_FIR_BLOCK_LEN, sizeof(float) * FFT_FIR_BLOCK_LEN);
     }
