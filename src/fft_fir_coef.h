@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 // 1ブロックの入力の長さ 位相ごとのタップはこれ以下
-static constexpr uint32_t FFT_FIR_BLOCK_LEN = UINT32_C(128);
+static constexpr uint32_t FFT_FIR_BLOCK_LEN = UINT32_C(256);
 // FFTの長さ(2のべき乗)
 static constexpr uint32_t FFT_FIR_FFT_LEN = FFT_FIR_BLOCK_LEN * UINT32_C(2);
 static constexpr uint32_t FFT_FIR_MAX_UP_RATIO = UINT32_C(8);

@@ -21,11 +21,13 @@ type Float32Array = npt.NDArray[np.float32]
 # Input samples per block. Each phase is convolved by overlap-add with one FFT
 # of FFT_LEN = 2 * BLOCK_LEN points, so a phase can have at most BLOCK_LEN taps.
 # A longer filter needs a larger BLOCK_LEN (more latency and larger buffers).
-BLOCK_LEN = 128
+# The filters below need about 140 taps per phase.
+BLOCK_LEN = 256
 FFT_LEN = 2 * BLOCK_LEN
 
-# Default passband edge and stopband attenuation target
-DEFAULT_PASS_HZ = 20000.0
+# Passband edge as a fraction of the input Nyquist frequency (see Spec)
+PASS_EDGE_RATIO = 0.9
+# Stopband attenuation target
 DEFAULT_ATTEN_DB = 145.0
 
 FREQZ_POINTS = 65536
@@ -43,14 +45,25 @@ PASS_RIPPLE_DB = 0.001
 class Spec:
     fs_out: float
     up_ratio: int
-    f_stop: float
-    f_pass: float = DEFAULT_PASS_HZ
     atten_db: float = DEFAULT_ATTEN_DB
 
     @property
+    def fs_in(self) -> float:
+        return self.fs_out / self.up_ratio
+
+    # The stopband starts at the input Nyquist frequency, so that every image of
+    # the input band is rejected
+    @property
+    def f_stop(self) -> float:
+        return self.fs_in / 2.0
+
+    @property
+    def f_pass(self) -> float:
+        return PASS_EDGE_RATIO * self.f_stop
+
+    @property
     def name(self) -> str:
-        fs_in = round(self.fs_out / self.up_ratio)
-        return f"in{fs_in}_to_{int(self.fs_out)}_u{self.up_ratio}"
+        return f"in{round(self.fs_in)}_to_{int(self.fs_out)}_u{self.up_ratio}"
 
 
 @dataclass(frozen=True, eq=False)
@@ -84,14 +97,12 @@ class PlotGroup:
 # so changing pass/stop bands or attenuation never breaks the firmware sources.
 #   fs_out    : output sample rate [Hz]
 #   up_ratio  : interpolation factor
-#   f_stop    : stopband edge [Hz]  (passband edge uses DEFAULT_PASS_HZ)
-#               44.1/48 kHz input: fs_in - DEFAULT_PASS_HZ, so the images of the
-#               passband are fully rejected. 88.2/96 kHz input: fs_in / 2.
+# The band edges follow from the input rate (see Spec).
 CORE0_SPECS = [
-    Spec(fs_out=352800.0, up_ratio=8, f_stop=24100.0),
-    Spec(fs_out=352800.0, up_ratio=4, f_stop=44100.0),
-    Spec(fs_out=384000.0, up_ratio=8, f_stop=28000.0),
-    Spec(fs_out=384000.0, up_ratio=4, f_stop=48000.0),
+    Spec(fs_out=352800.0, up_ratio=8),
+    Spec(fs_out=352800.0, up_ratio=4),
+    Spec(fs_out=384000.0, up_ratio=8),
+    Spec(fs_out=384000.0, up_ratio=4),
 ]
 
 
@@ -395,7 +406,7 @@ def collect_plot_groups(profiles: list[FftProfile]) -> list[PlotGroup]:
     return [
         PlotGroup(
             label=p.spec.name,
-            fs_in=p.spec.fs_out / p.spec.up_ratio,
+            fs_in=p.spec.fs_in,
             fs_out=p.spec.fs_out,
             f_pass=p.spec.f_pass,
             f_stop=p.spec.f_stop,
@@ -654,8 +665,9 @@ def write_coefficient_files(
             name_id = spec.name
             cf.write(f"const FFT_FIR_PROFILE fft_fir_profile_{name_id} = {{\n")
             cf.write(f"    .fs_out_hz = UINT32_C({int(spec.fs_out)}),\n")
-            cf.write(f"    .passband_hz = UINT32_C({int(spec.f_pass)}),\n")
-            cf.write(f"    .stopband_hz = UINT32_C({int(spec.f_stop)}),\n")
+            # The band edges are computed, so round instead of truncating
+            cf.write(f"    .passband_hz = UINT32_C({round(spec.f_pass)}),\n")
+            cf.write(f"    .stopband_hz = UINT32_C({round(spec.f_stop)}),\n")
             cf.write(f"    .up_ratio = UINT16_C({spec.up_ratio}),\n")
             cf.write(f"    .phase_len = UINT16_C({profile.phase_len}),\n")
             cf.write(f"    .taps = UINT16_C({profile.taps_count}),\n")
