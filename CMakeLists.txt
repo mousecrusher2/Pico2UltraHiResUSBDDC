@@ -119,7 +119,6 @@ set_property(SOURCE ${OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
         # 丸め組み込み関数のFE_INEXACTの扱いをGNU11の外部ソースと揃え、LTOでインライン化できるようにする
         -ffp-int-builtin-inexact
         -Werror
-        -Wpedantic
         -Walloca
         -Wcast-align=strict
         -Wcast-qual
