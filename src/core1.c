@@ -67,16 +67,10 @@ static void pause_if_requested(void) {
     while (true) {
         pause_if_requested();
 
-        if (TEST_MODE) {
-            gpio_put(TEST_PIN2, true);
-        }
-        bool has_more_work = transmit_to_dac_task();
-        if (TEST_MODE) {
-            gpio_put(TEST_PIN2, false);
-        }
-        // DMAの割り込みか、Core0からのイベントを待つ
+        transmit_to_dac_task();
+        // Core0からのイベントか、出力中のタイマー割り込みを待つ
         // イベントは記憶されるので、待ち始める前に起きていれば、すぐに次の処理に進む
-        if (ENABLE_LOW_POWER_IDLE_CORE1 && !has_more_work) {
+        if (ENABLE_LOW_POWER_IDLE_CORE1) {
             __wfe();
         }
     }

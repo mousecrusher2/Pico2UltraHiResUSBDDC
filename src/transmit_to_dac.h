@@ -12,12 +12,13 @@
 #include <stdint.h>
 
 // 以下の関数は、Core1からだけ呼ぶ
+// 出力中は、init_i2s_interfaceを呼んだCore1のタイマー割り込みが、届いたデータをDMAに渡す
 void init_i2s_interface(void);
 
-// 出力の開始と停止を判断し、最大で1ブロックをDMAに渡す
-// 続けて呼ぶ必要があるときはtrueを返す
-// falseを返したときは、データが届くかDMAの割り込みが起きるまで呼ばなくてよい
-[[nodiscard]] bool transmit_to_dac_task(void);
+// データが溜まっていれば、出力を始める 出力中は何もしない
+// 出力は、届いたデータをすべて送り終えると止まる
+// データが届くまで、次に呼ばなくてよい
+void transmit_to_dac_task(void);
 
 // 出力をすぐに止める 次にデータが溜まると、出力を再開する
 void stop_output(void);

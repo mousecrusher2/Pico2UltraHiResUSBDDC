@@ -105,19 +105,15 @@ static constexpr uint32_t ONBOARD_LED_PIN = UINT32_C(25);
 // Core0の__wfi()復帰用タイマーの初期周期(us)
 static constexpr int32_t TIMER0_US = INT32_C(250);
 
-// Core1のDMA1ブロックあたりの処理時間(us)
-// すべてのブロックの入力がSIZE_BUFFER_FB_THRESHOLDに収まる必要がある(transmit_to_dac.cで確認する)
-static constexpr uint32_t CORE1_PROCESS_US = UINT32_C(2000);
+// 出力中に、Core1のタイマー割り込みがI2SのDMAにデータを渡す周期(us)
+// DMAがリングバッファを1周する時間(384kHzで約10.7ms)の半分以下にする(transmit_to_dac.cで確認する)
+static constexpr uint32_t CORE1_TRANSMIT_PERIOD_US = UINT32_C(1000);
 
 // (96+1)kHz*1ms=97以上、かつ2のべき乗
 static constexpr uint32_t SIZE_EP_BUFFER = UINT32_C(512);
 
 // Core0のアップサンプリング出力バッファ長(1chあたりのサンプル数、2のべき乗)
 static constexpr uint32_t SIZE_UPSAMPLE_CORE0 = UINT32_C(8192);
-
-// DMA転送バッファサイズ(ブロック数) 3以上の2のべき乗
-// すべてのブロックの入力がSIZE_BUFFER_FB_THRESHOLDに収まる必要がある(transmit_to_dac.cで確認する)
-static constexpr uint32_t DEPTH_DMA_TX_BUFFER = UINT32_C(4);
 
 // フィードバックの目標水位(50%が望ましい)
 static constexpr int32_t SIZE_BUFFER_FB_THRESHOLD = (int32_t)(SIZE_UPSAMPLE_CORE0 / UINT32_C(2));
