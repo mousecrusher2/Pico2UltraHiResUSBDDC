@@ -139,6 +139,7 @@ set_property(SOURCE ${OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
         -Wredundant-decls
         -Wshadow
         -Wsign-conversion
+        -Wstrict-aliasing=1
         -Wstrict-prototypes
         -Wsuggest-attribute=noreturn
         -Wswitch-default
